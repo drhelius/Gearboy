@@ -98,7 +98,7 @@ int MBC3MemoryRule::GetSafeRAMBankMask() const
     if (ramBankCount <= 0)
         ramBankCount = 4;
 
-    return ramBankCount - 1;
+    return MIN(ramBankCount, m_iRAMBanksSize / 0x2000) - 1;
 }
 
 int MBC3MemoryRule::NormalizeROMBank(int bank) const
@@ -403,7 +403,7 @@ void MBC3MemoryRule::PerformWrite(u16 address, u8 value)
             {
                 int ramBankCount = m_pCartridge->GetRAMBankCount();
                 m_iCurrentRAMBank = value;
-                m_CurrentRAMAddress = (ramBankCount > 0) ? ((m_iCurrentRAMBank & (ramBankCount - 1)) * 0x2000) : 0;
+                m_CurrentRAMAddress = (ramBankCount > 0) ? ((m_iCurrentRAMBank & GetSafeRAMBankMask()) * 0x2000) : 0;
             }
             if (IsTraceMapperEventEnabled(TRACE_MAPPER_RAM_RTC))
             {
@@ -811,7 +811,7 @@ void MBC3MemoryRule::LoadState(std::istream& stream, u32 version)
 
     if (m_iCurrentRAMBank >= 0)
     {
-        int ramBankMask = IsPKJD() ? GetSafeRAMBankMask() : (m_pCartridge->GetRAMBankCount() - 1);
+        int ramBankMask = (IsPKJD() || (m_pCartridge->GetRAMBankCount() > 0)) ? GetSafeRAMBankMask() : -1;
 
         if (ramBankMask >= 0)
         {

@@ -259,7 +259,7 @@ void HuC3MemoryRule::PerformWrite(u16 address, u8 value)
         case 0x4000:
         {
             m_iCurrentRAMBank = value & 0x0F;
-            m_iCurrentRAMBank &= (m_pCartridge->GetRAMBankCount() - 1);
+            m_iCurrentRAMBank &= (MIN(m_pCartridge->GetRAMBankCount(), kHuC3RamBanksSize / 0x2000) - 1);
             m_CurrentRAMAddress = m_iCurrentRAMBank * 0x2000;
             TraceMapperEvent(address, value);
             break;
