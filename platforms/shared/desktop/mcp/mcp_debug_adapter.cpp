@@ -358,9 +358,9 @@ std::vector<u8> DebugAdapter::ReadMemoryArea(int area, u32 offset, size_t size)
     if (info.data == NULL || offset >= info.size)
         return result;
 
-    u32 bytes_to_read = (u32)size;
-    if (offset + bytes_to_read > info.size)
-        bytes_to_read = info.size - offset;
+    u32 bytes_to_read = info.size - offset;
+    if (size < bytes_to_read)
+        bytes_to_read = (u32)size;
 
     for (u32 i = 0; i < bytes_to_read; i++)
     {
