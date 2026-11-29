@@ -142,5 +142,9 @@ void WisdomTreeMemoryRule::LoadState(std::istream& stream, u32)
 
     stream.read(reinterpret_cast<char*> (&m_iCurrentROMBank), sizeof(m_iCurrentROMBank));
     stream.read(reinterpret_cast<char*> (&m_CurrentROMAddress), sizeof(m_CurrentROMAddress));
+
+    if (m_iCurrentROMBank < 0)
+        m_iCurrentROMBank = 0;
+
     UpdateBanks();
 }

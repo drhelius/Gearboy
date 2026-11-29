@@ -175,6 +175,13 @@ void Audio::LoadState(std::istream& stream, int version)
         m_pBuffer->LoadState(stream);
     else
         m_pBuffer->clear();
+
+    if ((m_ElapsedCycles < 0) || (m_ElapsedCycles > 0x1000000) ||
+        !m_pBuffer->time_fits(m_ElapsedCycles + (2 * GAMEBOY_CLOCKS_SAFE_LIMIT)))
+    {
+        m_ElapsedCycles = 0;
+        m_pBuffer->clear();
+    }
 }
 
 bool Audio::StartVgmRecording(const char* file_path, int clock_rate, bool is_double_speed, const VgmMetadata& metadata)

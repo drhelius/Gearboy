@@ -109,6 +109,19 @@ blargg_err_t Gb_Apu::load_state( gb_apu_state_t const& in )
 	RETURN_ERR( save_load( CONST_CAST(gb_apu_state_t*,&in), false ) );
 	save_load2( CONST_CAST(gb_apu_state_t*,&in), false );
 
+	if ( frame_time < 0 )
+		frame_time = 0;
+	frame_phase &= 7;
+	wave.phase &= 0x3F;
+	for ( int i = osc_count; --i >= 0; )
+	{
+		Gb_Osc& osc = *oscs [i];
+		if ( osc.delay < 0 )
+			osc.delay = 0;
+		else if ( osc.delay > 0x40000000 )
+			osc.delay = 0x40000000;
+	}
+
 	apply_stereo();
 	synth_volume( 0 );          // suppress output for the moment
 	run_until_( last_time );    // get last_amp updated

@@ -153,6 +153,7 @@ public:
 	void end_frame( blip_time_t );
 	void SaveState( std::ostream& stream );
 	void LoadState( std::istream& stream );
+	bool time_fits( blip_time_t t ) const;
 
 	long samples_avail() const { return (bufs [0].samples_avail() - mixer.samples_read) * 2; }
 	long read_samples( blip_sample_t*, long );

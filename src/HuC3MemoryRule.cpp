@@ -433,4 +433,27 @@ void HuC3MemoryRule::LoadState(std::istream& stream, u32)
     stream.read(reinterpret_cast<char*> (&m_RTCAccessIndex), sizeof(m_RTCAccessIndex));
     stream.read(reinterpret_cast<char*> (&m_RTCAccessFlags), sizeof(m_RTCAccessFlags));
     stream.read(reinterpret_cast<char*> (&m_RTCReadValue), sizeof(m_RTCReadValue));
+
+    int romBankCount = m_pCartridge->GetROMBankCount();
+
+    if ((m_iCurrentROMBank < 0) || (m_iCurrentROMBank >= romBankCount) ||
+        (m_CurrentROMAddress < 0) || (m_CurrentROMAddress > ((romBankCount - 1) * 0x4000)))
+    {
+        m_iCurrentROMBank &= 0x7F;
+        m_iCurrentROMBank &= (romBankCount - 1);
+        m_CurrentROMAddress = m_iCurrentROMBank * 0x4000;
+    }
+
+    if ((m_CurrentRAMAddress < 0) || (m_CurrentRAMAddress > (kHuC3RamBanksSize - 0x2000)))
+    {
+        m_iCurrentRAMBank &= 0x0F;
+        m_iCurrentRAMBank &= (m_pCartridge->GetRAMBankCount() - 1);
+        m_CurrentRAMAddress = m_iCurrentRAMBank * 0x2000;
+
+        if (m_CurrentRAMAddress > (kHuC3RamBanksSize - 0x2000))
+        {
+            m_iCurrentRAMBank = 0;
+            m_CurrentRAMAddress = 0;
+        }
+    }
 }
