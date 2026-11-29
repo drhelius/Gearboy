@@ -623,10 +623,12 @@ bool Cartridge::IsBarcodeBoySupported() const
 
 bool Cartridge::IsPS2KeyboardSupported() const
 {
-    return strcmp(m_szName, "LSDJ") == 0 || 
-           strncmp(m_szName, "LSDj-v", 6) == 0 ||
-           strncmp(m_szName, "TEXT EDITOR", 11) == 0 ||
-           strncmp(m_szName, "BEISBOL", 7) == 0;
+    if (strcmp(m_szName, "LSDJ") == 0 || strncmp(m_szName, "LSDj-v", 6) == 0)
+        return true;
+
+    return m_pTheROM[0x144] == 'X' && 
+           m_pTheROM[0x145] == 'T' &&
+           (m_pTheROM[0x0EF] & LinkSupportsPS2);
 }
 
 bool Cartridge::IsBootLogoSwapDisabled() const

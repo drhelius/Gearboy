@@ -64,6 +64,18 @@ public:
         CartridgeNotSupported
     };
 
+    // Link accessory support flags in the XT extended header at $EF.
+    enum LinkAccessorySupport
+    {
+        LinkSupports2Player = 0x01,
+        LinkSupports4Player = 0x02,
+        LinkSupportsPrinter = 0x04,
+        LinkSupportsMobile  = 0x08,
+        LinkSupportsWorkboy = 0x10,
+        LinkSupportsPS2     = 0x20,
+        LinkSupportsiGKB    = 0x40
+    };
+
     struct GameGenieCode
     {
         int address;
