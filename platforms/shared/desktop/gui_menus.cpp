@@ -71,6 +71,7 @@ static const GuiColor& vgm_recording_color = red;
 static void menu_gearboy(void);
 static void menu_emulator(void);
 static void menu_video(void);
+static void menu_video_monitor_controls(void);
 static void menu_input(void);
 static void menu_audio(void);
 static void menu_link_cable(void);
@@ -928,6 +929,7 @@ static void menu_video(void)
         ImGui::Separator();
 
         gui_shader_menu();
+        menu_video_monitor_controls();
 
         ImGui::Separator();
 
@@ -1000,6 +1002,36 @@ static void menu_video(void)
 
         ImGui::EndMenu();
     }
+}
+
+static void menu_video_monitor_controls(void)
+{
+    if (!ImGui::BeginMenu("LCD Controls"))
+        return;
+
+    config_Monitor& monitor = config_video.monitor;
+    ImGuiSliderFlags flags = ImGuiSliderFlags_AlwaysClamp;
+    float gamma = (float)monitor.gamma / 100.0f;
+
+    ImGui::PushItemWidth(250.0f);
+    ImGui::SliderInt("##monitor_brightness", &monitor.brightness, -100, 100, "Brightness = %d", flags);
+    ImGui::SliderInt("##monitor_contrast", &monitor.contrast, 50, 200, "Contrast = %d%%", flags);
+    ImGui::SliderInt("##monitor_saturation", &monitor.saturation, 0, 200, "Saturation = %d%%", flags);
+    ImGui::SliderInt("##monitor_hue", &monitor.hue, -60, 60, "Hue = %d", flags);
+
+    if (ImGui::SliderInt("##monitor_temperature", &monitor.temperature, 4000, 12000, "Temperature = %d K", flags))
+        monitor.temperature = ((monitor.temperature + 50) / 100) * 100;
+
+    if (ImGui::SliderFloat("##monitor_gamma", &gamma, 0.5f, 2.0f, "Gamma = %.2f", flags))
+        monitor.gamma = (int)((gamma * 100.0f) + 0.5f);
+
+    ImGui::PopItemWidth();
+    ImGui::Separator();
+
+    if (ImGui::MenuItem("Restore Defaults"))
+        monitor = config_monitor_defaults;
+
+    ImGui::EndMenu();
 }
 
 static void draw_background_color_menu(const char* label, int theme)

@@ -224,6 +224,13 @@ static inline void process(config_Operation operation)
         CONFIG_STRING("Video", "ShaderPresetFile", config_video.shader_preset_path, "");
     }
 
+    CONFIG_INT_RANGE("Video", "MonitorBrightness", config_video.monitor.brightness, config_monitor_defaults.brightness, -100, 100);
+    CONFIG_INT_RANGE("Video", "MonitorContrast", config_video.monitor.contrast, config_monitor_defaults.contrast, 50, 200);
+    CONFIG_INT_RANGE("Video", "MonitorSaturation", config_video.monitor.saturation, config_monitor_defaults.saturation, 0, 200);
+    CONFIG_INT_RANGE("Video", "MonitorHue", config_video.monitor.hue, config_monitor_defaults.hue, -60, 60);
+    CONFIG_INT_RANGE("Video", "MonitorTemperature", config_video.monitor.temperature, config_monitor_defaults.temperature, 4000, 12000);
+    CONFIG_INT_RANGE("Video", "MonitorGamma", config_video.monitor.gamma, config_monitor_defaults.gamma, 50, 200);
+
     CONFIG_INT_RANGE("Video", "SyncMode", config_video.sync_mode, config_VideoSync_Fixed, config_VideoSync_Disabled, config_VideoSync_VRR);
     CONFIG_INT_RANGE("Video", "RecordingScale", config_video.recording_scale, 2, 1, 20);
     CONFIG_INT_RANGE("Video", "RecordingAspectRatio", config_video.recording_ratio, 0, 0, 4);

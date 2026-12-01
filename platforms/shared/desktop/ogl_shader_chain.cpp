@@ -359,7 +359,10 @@ bool ogl_shader_chain_update_source_texture(const OglShaderChainSourceTexture* t
     }
 
     glBindTexture(GL_TEXTURE_2D, source_texture);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, texture->pixels);
+
+    if (texture->pixels)
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, texture->pixels);
+
     if (source_filter_linear != texture->filter_linear)
     {
         configure_texture_2d(texture->filter_linear);

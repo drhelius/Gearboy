@@ -61,6 +61,20 @@ static int quad_uniform_texture = -1;
 static int quad_uniform_color = -1;
 static int quad_uniform_tex_scale = -1;
 
+static uint32_t color_program = 0;
+static uint32_t color_fbo = 0;
+static uint32_t color_raw_texture = 0;
+static uint32_t color_texture = 0;
+static int color_uniform_tex_scale = -1;
+static int color_uniform_matrix = -1;
+static int color_uniform_offset = -1;
+static int color_uniform_gamma = -1;
+static bool color_controls_valid = false;
+static config_Monitor color_monitor;
+static float color_matrix[9];
+static float color_offset[3];
+static float color_gamma = 1.0f;
+
 static void init_ogl_gui(void);
 static void init_ogl_emu(void);
 static void init_ogl_debug(void);
@@ -72,7 +86,8 @@ static bool render_shader_output(bool new_frame);
 static bool render_internal_shader_chain(int advanced_frames);
 static bool render_external_shader_chain(void);
 static void fill_shader_frame_info(OglShaderChainFrameInfo* info);
-static void record_video_frame(bool shader_rendered);
+static void record_video_frame(bool shader_rendered, bool color_rendered);
+static const u8* read_framebuffer(uint32_t framebuffer, int width, int height);
 static void render_quad_preset(int pass_index, uint32_t program, uint32_t texture, int input_width, int input_height, int viewport_width, int viewport_height);
 static void apply_shader_source_palette(void);
 static void apply_configured_dmg_palette(void);
@@ -88,6 +103,12 @@ static float get_framebuffer_scale(void);
 static void configure_texture_2d(bool filter_linear);
 static void create_texture_2d(uint32_t* texture, int width, int height, int internal_format, uint32_t format, uint32_t type, const void* pixels, bool filter_linear);
 static void resize_texture_2d(uint32_t texture, int width, int height, int internal_format, uint32_t format, uint32_t type, const void* pixels, bool filter_linear);
+static void init_color_pass(void);
+static bool should_use_color_pass(void);
+static bool monitor_equals(const config_Monitor& a, const config_Monitor& b);
+static void daylight_to_rgb(double kelvin, double* rgb);
+static void update_color_controls(void);
+static void render_color_pass(uint32_t target, int width, int height);
 
 bool ogl_renderer_init(void)
 {
@@ -114,6 +135,7 @@ bool ogl_renderer_init(void)
     init_ogl_gui();
 
     init_ogl_emu();
+    init_color_pass();
 
     if (!ogl_shader_chain_init("internal shader-chain framebuffer"))
         return false;
@@ -147,6 +169,20 @@ void ogl_renderer_destroy(void)
     quad_vao = 0;
     quad_vbo = 0;
 
+    if (color_program)
+        glDeleteProgram(color_program);
+    if (color_fbo)
+        glDeleteFramebuffers(1, &color_fbo);
+
+    glDeleteTextures(1, &color_raw_texture);
+    glDeleteTextures(1, &color_texture);
+
+    color_program = 0;
+    color_fbo = 0;
+    color_raw_texture = 0;
+    color_texture = 0;
+    color_controls_valid = false;
+
     SafeDeleteArray(recording_buffer);
     recording_buffer_size = 0;
     shader_output_valid = false;
@@ -171,18 +207,26 @@ void ogl_renderer_render(bool new_frame)
 
     update_savestates_texture();
 
+    update_color_controls();
+
     bool use_internal_shader_chain = should_use_internal_shader_chain();
     bool shader_rendered = false;
+    bool color_rendered = false;
 
     if (use_internal_shader_chain)
         shader_rendered = render_shader_output(new_frame);
     else
     {
         shader_output_valid = false;
-        update_system_texture();
+        color_rendered = should_use_color_pass();
+
+        if (color_rendered)
+            render_color_pass(color_texture, current_runtime.screen_width, current_runtime.screen_height);
+        else
+            update_system_texture();
     }
 
-    record_video_frame(shader_rendered);
+    record_video_frame(shader_rendered, color_rendered);
 
     ImVec4 clear_color = ImVec4(config_video.background_color[config_emulator.theme][0], config_video.background_color[config_emulator.theme][1], config_video.background_color[config_emulator.theme][2], 1.00f);
 
@@ -227,6 +271,9 @@ uint32_t ogl_renderer_get_screen_texture(void)
 {
     if (should_use_internal_shader_chain() && ogl_shader_chain_get_pass_texture() != 0)
         return ogl_shader_chain_get_pass_texture();
+
+    if (should_use_color_pass())
+        return color_texture;
 
     return ogl_renderer_emu_texture;
 }
@@ -405,6 +452,7 @@ static bool render_shader_output(bool new_frame)
 static bool render_internal_shader_chain(int advanced_frames)
 {
     bool filter_linear = ogl_shader_chain_get_preset_filter_linear();
+    bool color = should_use_color_pass();
 
     OglShaderChainFrameInfo frame_info;
     fill_shader_frame_info(&frame_info);
@@ -413,7 +461,7 @@ static bool render_internal_shader_chain(int advanced_frames)
     OglShaderChainSourceTexture source_texture;
     source_texture.width = current_runtime.screen_width;
     source_texture.height = current_runtime.screen_height;
-    source_texture.pixels = emu_frame_buffer;
+    source_texture.pixels = color ? NULL : emu_frame_buffer;
     source_texture.filter_linear = filter_linear;
 
     if (!ogl_shader_chain_update_source_texture(&source_texture))
@@ -421,6 +469,9 @@ static bool render_internal_shader_chain(int advanced_frames)
         update_system_texture();
         return false;
     }
+
+    if (color)
+        render_color_pass(ogl_shader_chain_get_source_texture(), source_texture.width, source_texture.height);
 
     return render_external_shader_chain();
 }
@@ -507,7 +558,7 @@ static bool render_external_shader_chain(void)
     return true;
 }
 
-static void record_video_frame(bool shader_rendered)
+static void record_video_frame(bool shader_rendered, bool color_rendered)
 {
     if (!emu_video_recording_frame_pending)
         return;
@@ -516,6 +567,14 @@ static void record_video_frame(bool shader_rendered)
 
     if (!shader_rendered)
     {
+        if (color_rendered)
+        {
+            int width = current_runtime.screen_width;
+            int height = current_runtime.screen_height;
+            video_recorder_add_video(read_framebuffer(color_fbo, width, height), width, height, 4);
+            return;
+        }
+
         video_recorder_add_video((const u8*)emu_frame_buffer, current_runtime.screen_width, current_runtime.screen_height, 3);
         return;
     }
@@ -528,6 +587,11 @@ static void record_video_frame(bool shader_rendered)
     if (height > 1)
         height &= ~1;
 
+    video_recorder_add_video(read_framebuffer(ogl_shader_chain_get_pass_framebuffer(), width, height), width, height, 4);
+}
+
+static const u8* read_framebuffer(uint32_t framebuffer, int width, int height)
+{
     int size = width * height * 4;
 
     if (size > recording_buffer_size)
@@ -537,11 +601,11 @@ static void record_video_frame(bool shader_rendered)
         recording_buffer_size = size;
     }
 
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, ogl_shader_chain_get_pass_framebuffer());
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
     glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, recording_buffer);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 
-    video_recorder_add_video(recording_buffer, width, height, 4);
+    return recording_buffer;
 }
 
 static void update_system_texture(void)
@@ -796,6 +860,151 @@ static void resize_texture_2d(uint32_t texture, int width, int height, int inter
     glBindTexture(GL_TEXTURE_2D, texture);
     glTexImage2D(GL_TEXTURE_2D, 0, internal_format, width, height, 0, format, type, pixels);
     configure_texture_2d(filter_linear);
+}
+
+static void init_color_pass(void)
+{
+    const char* fs_body =
+        "in vec2 vTexCoord;\n"
+        "out vec4 FragColor;\n"
+        "uniform sampler2D uTexture;\n"
+        "uniform vec2 uTexScale;\n"
+        "uniform mat3 uMatrix;\n"
+        "uniform vec3 uOffset;\n"
+        "uniform float uGamma;\n"
+        "void main() {\n"
+        "    vec3 color = clamp(uMatrix * texture(uTexture, vTexCoord * uTexScale).rgb + uOffset, 0.0, 1.0);\n"
+        "    FragColor = vec4(pow(color, vec3(uGamma)), 1.0);\n"
+        "}\n";
+
+    color_program = ogl_shader_program_create_fragment("Monitor controls", fs_body, NULL, 0);
+
+    if (!color_program)
+        return;
+
+    color_uniform_tex_scale = glGetUniformLocation(color_program, "uTexScale");
+    color_uniform_matrix = glGetUniformLocation(color_program, "uMatrix");
+    color_uniform_offset = glGetUniformLocation(color_program, "uOffset");
+    color_uniform_gamma = glGetUniformLocation(color_program, "uGamma");
+
+    glUseProgram(color_program);
+    glUniform1i(glGetUniformLocation(color_program, "uTexture"), 0);
+    glUseProgram(0);
+
+    create_texture_2d(&color_raw_texture, SYSTEM_TEXTURE_WIDTH, SYSTEM_TEXTURE_HEIGHT,
+        GL_RGBA8, GL_RGB, GL_UNSIGNED_BYTE, NULL, false);
+    create_texture_2d(&color_texture, SYSTEM_TEXTURE_WIDTH, SYSTEM_TEXTURE_HEIGHT,
+        GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, NULL, false);
+    glGenFramebuffers(1, &color_fbo);
+}
+
+static bool should_use_color_pass(void)
+{
+    return color_program && color_fbo && !config_debug.debug &&
+        !monitor_equals(config_video.monitor, config_monitor_defaults);
+}
+
+static bool monitor_equals(const config_Monitor& a, const config_Monitor& b)
+{
+    return (a.brightness == b.brightness) && (a.contrast == b.contrast) && (a.saturation == b.saturation) &&
+        (a.hue == b.hue) && (a.temperature == b.temperature) && (a.gamma == b.gamma);
+}
+
+static void daylight_to_rgb(double kelvin, double* rgb)
+{
+    double t = kelvin;
+    double x = t <= 7000.0 ? (-4.6070e9 / (t * t * t)) + (2.9678e6 / (t * t)) + (0.09911e3 / t) + 0.244063 :
+        (-2.0064e9 / (t * t * t)) + (1.9018e6 / (t * t)) + (0.24748e3 / t) + 0.237040;
+    double y = (-3.0 * x * x) + (2.87 * x) - 0.275;
+    double cie_x = x / y;
+    double cie_z = (1.0 - x - y) / y;
+
+    rgb[0] = (3.2404542 * cie_x) - 1.5371385 - (0.4985314 * cie_z);
+    rgb[1] = (-0.9692660 * cie_x) + 1.8760108 + (0.0415560 * cie_z);
+    rgb[2] = (0.0556434 * cie_x) - 0.2040259 + (1.0572252 * cie_z);
+}
+
+static void update_color_controls(void)
+{
+    const config_Monitor& monitor = config_video.monitor;
+
+    if (color_controls_valid && monitor_equals(monitor, color_monitor))
+        return;
+
+    color_monitor = monitor;
+    color_controls_valid = true;
+    shader_output_valid = false;
+
+    double white[3];
+    double reference[3];
+    double gains[3];
+    double peak = 0.0;
+
+    daylight_to_rgb(CLAMP(monitor.temperature, 4000, 25000), white);
+    daylight_to_rgb(config_monitor_defaults.temperature, reference);
+
+    for (int i = 0; i < 3; i++)
+    {
+        white[i] /= reference[i];
+        peak = MAX(peak, white[i]);
+    }
+
+    for (int i = 0; i < 3; i++)
+        gains[i] = pow(white[i] / peak, 1.0 / 2.2);
+
+    double contrast = monitor.contrast / 100.0;
+    double saturation = monitor.saturation / 100.0;
+    double angle = monitor.hue * 3.14159265358979 / 180.0;
+    double hue_cos = saturation * cos(angle);
+    double hue_sin = saturation * sin(angle);
+    double offset = 0.5 - (0.5 * contrast) + (monitor.brightness / 200.0);
+
+    for (int j = 0; j < 3; j++)
+    {
+        double rgb[3] = { 0.0, 0.0, 0.0 };
+        rgb[j] = 1.0;
+        double y = (0.299 * rgb[0]) + (0.587 * rgb[1]) + (0.114 * rgb[2]);
+        double u = 0.492111 * (rgb[2] - y);
+        double v = 0.877283 * (rgb[0] - y);
+        double out[3];
+        out[0] = y + (((u * hue_sin) + (v * hue_cos)) / 0.877283);
+        out[2] = y + (((u * hue_cos) - (v * hue_sin)) / 0.492111);
+        out[1] = (y - (0.299 * out[0]) - (0.114 * out[2])) / 0.587;
+
+        for (int i = 0; i < 3; i++)
+            color_matrix[(j * 3) + i] = (float)(out[i] * contrast * gains[i]);
+    }
+
+    for (int i = 0; i < 3; i++)
+        color_offset[i] = (float)(offset * gains[i]);
+
+    color_gamma = (float)(100.0 / MAX(monitor.gamma, 1));
+}
+
+static void render_color_pass(uint32_t target, int width, int height)
+{
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, color_raw_texture);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, (GLvoid*)emu_frame_buffer);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, color_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
+    glDisable(GL_BLEND);
+    glViewport(0, 0, width, height);
+
+    glUseProgram(color_program);
+    glUniform2f(color_uniform_tex_scale, (float)width / (float)SYSTEM_TEXTURE_WIDTH,
+        (float)height / (float)SYSTEM_TEXTURE_HEIGHT);
+    glUniformMatrix3fv(color_uniform_matrix, 1, GL_FALSE, color_matrix);
+    glUniform3fv(color_uniform_offset, 1, color_offset);
+    glUniform1f(color_uniform_gamma, color_gamma);
+
+    glBindVertexArray(quad_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
+    glUseProgram(0);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 static bool init_shaders(void)
