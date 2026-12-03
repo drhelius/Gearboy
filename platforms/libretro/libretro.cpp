@@ -1530,7 +1530,7 @@ void *retro_get_memory_data(unsigned id)
     switch (id)
     {
         case RETRO_MEMORY_SAVE_RAM:
-            if (target->GetMemory()->GetCurrentRule()->GetRamSize() > 0)
+            if (target->HasPersistentRam() && (target->GetMemory()->GetCurrentRule()->GetRamSize() > 0))
                 return target->GetMemory()->GetCurrentRule()->GetRamBanks();
             return NULL;
         case RETRO_MEMORY_RTC:
@@ -1563,7 +1563,7 @@ size_t retro_get_memory_size(unsigned id)
     switch (id)
     {
         case RETRO_MEMORY_SAVE_RAM:
-           return target->GetMemory()->GetCurrentRule()->GetRamSize();
+           return target->HasPersistentRam() ? target->GetMemory()->GetCurrentRule()->GetRamSize() : 0;
         case RETRO_MEMORY_RTC:
            return target->GetMemory()->GetCurrentRule()->GetRTCSize();
         case RETRO_MEMORY_SYSTEM_RAM:

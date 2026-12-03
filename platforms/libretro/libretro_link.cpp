@@ -487,8 +487,9 @@ void LibretroLink::PersistentMemory(bool write, const retro_vfs_interface* vfs)
 
 bool LibretroLink::PersistentMemory(const char* path, unsigned id, bool write, const retro_vfs_interface* vfs)
 {
-    MemoryRule* rule = m_instances[1].core->GetMemory()->GetCurrentRule();
-    size_t size = id == RETRO_MEMORY_SAVE_RAM ? rule->GetRamSize() : rule->GetRTCSize();
+    GearboyCore* core = m_instances[1].core;
+    MemoryRule* rule = core->GetMemory()->GetCurrentRule();
+    size_t size = id == RETRO_MEMORY_SAVE_RAM ? (core->HasPersistentRam() ? rule->GetRamSize() : 0) : rule->GetRTCSize();
     void* data = id == RETRO_MEMORY_SAVE_RAM ? rule->GetRamBanks() : rule->GetRTCMemory();
 
     if (!size || !data)

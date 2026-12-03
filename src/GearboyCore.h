@@ -107,6 +107,7 @@ public:
     void SetDMGPalette(GB_Color& color1, GB_Color& color2, GB_Color& color3, GB_Color& color4);
     u16* GetDMGInternalPalette();
     void EnableColorCorrection(bool enabled);
+    bool HasPersistentRam();
     void SaveRam();
     void SaveRam(const char* szPath, bool fullPath = false);
     void LoadRam();
