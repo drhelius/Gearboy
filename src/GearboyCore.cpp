@@ -690,9 +690,11 @@ bool GearboyCore::HasPersistentRam()
     if (m_pCartridge->HasBattery())
         return true;
 
-    switch (rule->GetMapperType())
+    switch (m_MapperType)
     {
         case Cartridge::CartridgeMBC6:
+        case Cartridge::CartridgeMBC7:
+        case Cartridge::CartridgeBungEMS:
         case Cartridge::CartridgeLiCheng:
         case Cartridge::CartridgeNTNew:
         case Cartridge::CartridgeGGB81:
