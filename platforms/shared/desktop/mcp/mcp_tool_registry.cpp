@@ -176,13 +176,32 @@ static bool validate_json_schema(const json& value, const json& schema, const st
         }
     }
 
+    if (schema.contains("oneOf") && schema["oneOf"].is_array())
+    {
+        int matches = 0;
+
+        for (json::const_iterator it = schema["oneOf"].begin(); it != schema["oneOf"].end(); ++it)
+        {
+            std::string alternative_error;
+
+            if (validate_json_schema(value, *it, path, alternative_error))
+                matches++;
+        }
+
+        if (matches != 1)
+        {
+            error = path.empty() ? "Arguments must match exactly one of the schema's oneOf alternatives" :
+                "Parameter '" + path + "' must match exactly one of its oneOf alternatives";
+            return false;
+        }
+    }
+
     return true;
 }
 
 struct McpToolCategory
 {
     const char* name;
-    const char* title;
     const char* description;
 };
 
@@ -197,25 +216,25 @@ struct McpToolCategoryTools
 
 static const McpToolCategory kMcpToolCategories[] =
 {
-    {"execution", "Execution Control", "Pause, resume, step, frame-step, reset, run-to-address, and fast-forward emulator execution."},
-    {"breakpoints", "Breakpoints", "Set, clear, toggle, and list CPU execution/read/write/range breakpoints and interrupt breakpoints."},
-    {"memory", "Memory", "List memory areas, read/write bytes, select ranges, fill selections, search memory, and manage watches/bookmarks."},
-    {"cpu", "CPU", "Inspect SM83 registers, flags, interrupts, PC, stack, and write CPU register values."},
-    {"disassembly", "Disassembly", "Read executed-code disassembly, run to addresses, inspect call stacks, and manage disassembly bookmarks."},
-    {"symbols", "Symbols", "Add, remove, load, list, and look up debug symbols or labels."},
-    {"hardware_lcd", "LCD Hardware", "Inspect Game Boy LCD registers, display timing, status, palettes, and video state."},
-    {"hardware_audio", "Audio Hardware", "Inspect Game Boy APU state, channels, mixer, volume, and sound registers."},
-    {"hardware_serial", "Serial Hardware", "Inspect Game Boy SB/SC serial transfers, interrupts, timing, and local link-cable transport."},
-    {"hardware_sgb", "Super Game Boy", "Inspect Super Game Boy command, border, mask, multiplayer, palette, and transfer state."},
-    {"media", "Media", "Load ROMs, list recent media, load symbols, and inspect loaded cartridge/media information."},
-    {"capture", "Capture", "Capture current screenshots, record AVI video, and Game Boy sprite images or sprite metadata."},
-    {"state", "Save States", "List save slots, select a slot, save emulator state, and load emulator state."},
-    {"rewind", "Rewind", "Inspect rewind buffer status and seek to rewind snapshots for time-travel debugging."},
-    {"input", "Input", "Inspect, press, release, tap, or macro Game Boy input."},
-    {"trace", "Trace", "Read trace entries and configure CPU, IRQ, LCD, input, timer, APU, serial, and mapper tracing."},
-    {"profiler", "Profiler", "Start, stop, or reset the function profiler and read per-function call counts and cycle statistics."},
-    {"cheats", "Cheats", "List, add, and remove Game Genie and GameShark cheat codes."},
-    {"tools", "Other Tools", "Additional emulator/debugger tools that do not fit another category."}
+    {"execution", "Pause, resume, step, frame-step, reset, run-to-address, and fast-forward emulator execution."},
+    {"breakpoints", "Set, clear, toggle, and list CPU execution/read/write/range breakpoints and interrupt breakpoints."},
+    {"memory", "List memory areas, read/write bytes, select ranges, fill selections, search memory, and manage watches/bookmarks."},
+    {"cpu", "Inspect SM83 registers, flags, interrupts, PC, stack, and write CPU register values."},
+    {"disassembly", "Read executed-code disassembly, run to addresses, inspect call stacks, and manage disassembly bookmarks."},
+    {"symbols", "Add, remove, load, list, and look up debug symbols or labels."},
+    {"hardware_lcd", "Inspect Game Boy LCD registers, display timing, status, palettes, and video state."},
+    {"hardware_audio", "Inspect Game Boy APU state, channels, mixer, volume, and sound registers."},
+    {"hardware_serial", "Inspect Game Boy SB/SC serial transfers, interrupts, timing, and local link-cable transport."},
+    {"hardware_sgb", "Inspect Super Game Boy command, border, mask, multiplayer, palette, and transfer state."},
+    {"media", "Load ROMs, list recent media, load symbols, and inspect loaded cartridge/media information."},
+    {"capture", "Capture current screenshots, record AVI video, and Game Boy sprite images or sprite metadata."},
+    {"state", "List save slots, select a slot, save emulator state, and load emulator state."},
+    {"rewind", "Inspect rewind buffer status and seek to rewind snapshots for time-travel debugging."},
+    {"input", "Inspect, press, release, tap, or macro Game Boy input."},
+    {"trace", "Read trace entries and configure CPU, IRQ, LCD, input, timer, APU, serial, and mapper tracing."},
+    {"profiler", "Start, stop, or reset the function profiler and read per-function call counts and cycle statistics."},
+    {"cheats", "List, add, and remove Game Genie and GameShark cheat codes."},
+    {"tools", "Additional emulator/debugger tools that do not fit another category."}
 };
 
 static const char* const kMcpExecutionTools[] =
@@ -317,6 +336,13 @@ static const char* const kMcpCheatTools[] =
     "list_cheats", "add_cheat", "remove_cheat"
 };
 
+static const char* const kMcpDirectTools[] =
+{
+    "load_media", "get_media_info", "debug_pause", "debug_continue", "debug_step_into", "debug_get_status",
+    "get_6502_status", "get_cpu_status", "get_z80_status", "get_huc6280_status", "read_memory", "write_memory",
+    "get_disassembly", "set_breakpoint", "get_screenshot", "controller_button"
+};
+
 static const McpToolCategoryTools kMcpToolCategoryTools[] =
 {
     {"execution", kMcpExecutionTools, MCP_ARRAY_COUNT(kMcpExecutionTools)},
@@ -340,6 +366,7 @@ static const McpToolCategoryTools kMcpToolCategoryTools[] =
 };
 
 const size_t kMcpSearchToolLimit = 20;
+const size_t kMcpSearchSchemaLimit = 5;
 
 McpToolRegistry::McpToolRegistry()
 {
@@ -381,7 +408,7 @@ bool McpToolRegistry::HasCategory(const std::string& category) const
 
     for (size_t i = 0; i < category_count; i++)
     {
-        if ((category == kMcpToolCategories[i].name) && HasToolInCategory(category, false))
+        if ((category == kMcpToolCategories[i].name) && HasToolInCategory(category))
             return true;
     }
 
@@ -391,6 +418,7 @@ bool McpToolRegistry::HasCategory(const std::string& category) const
 bool McpToolRegistry::ValidateArguments(const std::string& tool_name, const json& arguments, std::string& error) const
 {
     const json* tool = FindTool(tool_name);
+
     if (!tool)
     {
         error = "Unknown tool '" + tool_name + "'";
@@ -406,66 +434,6 @@ bool McpToolRegistry::ValidateArguments(const std::string& tool_name, const json
     return validate_json_schema(arguments, (*tool)["inputSchema"], "", error);
 }
 
-json McpToolRegistry::GetStats() const
-{
-    json categories = json::array();
-    const size_t category_count = MCP_ARRAY_COUNT(kMcpToolCategories);
-    int routed_count = 0;
-    int direct_count = 0;
-
-    for (json::const_iterator it = m_tools.begin(); it != m_tools.end(); ++it)
-    {
-        std::string name = (*it)["name"].get<std::string>();
-
-        if (IsDirectToolName(name))
-            direct_count++;
-        else
-            routed_count++;
-    }
-
-    for (size_t i = 0; i < category_count; i++)
-    {
-        int tool_count = CountToolsInCategory(kMcpToolCategories[i].name, false);
-
-        if (tool_count == 0)
-            continue;
-
-        categories.push_back({
-            {"name", kMcpToolCategories[i].name},
-            {"tool_count", tool_count}
-        });
-    }
-
-    return {
-        {"total_categories", categories.size()},
-        {"total_routed_tools", routed_count},
-        {"total_direct_tools", direct_count},
-        {"total_tools", routed_count + direct_count},
-        {"categories", categories}
-    };
-}
-
-json McpToolRegistry::GetCategories() const
-{
-    json categories = json::array();
-    const size_t category_count = MCP_ARRAY_COUNT(kMcpToolCategories);
-
-    for (size_t i = 0; i < category_count; i++)
-    {
-        if (!HasRoutedToolInCategory(kMcpToolCategories[i].name))
-            continue;
-
-        categories.push_back({
-            {"name", kMcpToolCategories[i].name},
-            {"title", kMcpToolCategories[i].title},
-            {"description", kMcpToolCategories[i].description},
-            {"tool_count", CountToolsInCategory(kMcpToolCategories[i].name, false)}
-        });
-    }
-
-    return categories;
-}
-
 json McpToolRegistry::GetCategoryNames() const
 {
     json categories = json::array();
@@ -473,7 +441,7 @@ json McpToolRegistry::GetCategoryNames() const
 
     for (size_t i = 0; i < category_count; i++)
     {
-        if (HasRoutedToolInCategory(kMcpToolCategories[i].name))
+        if (HasToolInCategory(kMcpToolCategories[i].name))
             categories.push_back(kMcpToolCategories[i].name);
     }
 
@@ -487,6 +455,7 @@ json McpToolRegistry::GetDirectTools() const
     for (json::const_iterator it = m_tools.begin(); it != m_tools.end(); ++it)
     {
         std::string name = (*it)["name"].get<std::string>();
+
         if (IsDirectToolName(name))
             tools.push_back(*it);
     }
@@ -494,45 +463,89 @@ json McpToolRegistry::GetDirectTools() const
     return tools;
 }
 
-json McpToolRegistry::GetToolsInCategory(const std::string& category) const
+json McpToolRegistry::GetToolSchema(const std::string& tool_name) const
 {
+    const json* tool = FindTool(tool_name);
+
+    if ((tool == NULL) || !tool->contains("inputSchema"))
+        return json::object();
+
+    return (*tool)["inputSchema"];
+}
+
+json McpToolRegistry::SearchTools(const std::string& query, const std::string& category) const
+{
+    json result = json::object();
     json tools = json::array();
+    const json* exact = FindTool(query);
+
+    if (!category.empty())
+        result["category"] = GetCategoryDescription(category);
+
+    if ((exact != NULL) && !category.empty() && (ToolCategoryForName(query) != category))
+        exact = NULL;
+
+    if (exact != NULL)
+        tools.push_back(ToolToSearchJson(*exact));
+
+    std::string query_lower = ToLower(query);
 
     for (json::const_iterator it = m_tools.begin(); it != m_tools.end(); ++it)
     {
         std::string name = (*it)["name"].get<std::string>();
 
-        if (IsDirectToolName(name))
+        if ((&(*it) == exact) || (!category.empty() && (ToolCategoryForName(name) != category)))
             continue;
 
-        if (ToolCategoryForName(name) == category)
-            tools.push_back(ToolToSummaryJson(*it));
+        std::string haystack = name + " ";
+        haystack += it->value("title", "");
+        haystack += " ";
+        haystack += it->value("description", "");
+        haystack += " ";
+        haystack += AliasesForTool(name);
+
+        std::string haystack_lower = ToLower(haystack);
+        std::istringstream terms(query_lower);
+        std::string term;
+        bool matches = true;
+
+        while (terms >> term)
+        {
+            if (haystack_lower.find(term) == std::string::npos)
+            {
+                matches = false;
+                break;
+            }
+        }
+
+        if (!matches)
+            continue;
+
+        if (tools.size() == kMcpSearchToolLimit)
+        {
+            result["more"] = true;
+            break;
+        }
+
+        tools.push_back(ToolToSearchJson(*it));
     }
 
-    return tools;
-}
-
-json McpToolRegistry::GetToolInfo(const std::string& tool_name) const
-{
-    const json* tool = FindTool(tool_name);
-
-    if (tool == NULL)
-        return json::object();
-
-    return ToolToInfoJson(*tool);
-}
-
-std::string McpToolRegistry::GetCategoryTitle(const std::string& category) const
-{
-    const size_t category_count = MCP_ARRAY_COUNT(kMcpToolCategories);
-
-    for (size_t i = 0; i < category_count; i++)
+    for (size_t i = 0; i < tools.size(); i++)
     {
-        if (category == kMcpToolCategories[i].name)
-            return kMcpToolCategories[i].title;
+        if ((tools.size() <= kMcpSearchSchemaLimit) || ((i == 0) && (exact != NULL)))
+            tools[i]["inputSchema"] = GetToolSchema(tools[i]["name"].get<std::string>());
     }
 
-    return "";
+    if (tools.size() > kMcpSearchSchemaLimit)
+        result["hint"] = "Search a tool's exact name for its inputSchema";
+
+    result["matches"] = tools;
+    return result;
+}
+
+bool McpToolRegistry::IsRouterTool(const std::string& tool_name, const std::string& router_tool_name) const
+{
+    return NormalizeToolName(tool_name) == router_tool_name;
 }
 
 std::string McpToolRegistry::GetCategoryDescription(const std::string& category) const
@@ -548,85 +561,17 @@ std::string McpToolRegistry::GetCategoryDescription(const std::string& category)
     return "";
 }
 
-int McpToolRegistry::GetCategoryToolCount(const std::string& category) const
-{
-    return CountToolsInCategory(category, false);
-}
-
-json McpToolRegistry::SearchTools(const std::string& query) const
-{
-    json tools = json::array();
-    std::string query_lower = ToLower(query);
-
-    if (query_lower.empty())
-        return tools;
-
-    for (json::const_iterator it = m_tools.begin(); it != m_tools.end(); ++it)
-    {
-        std::string name = (*it)["name"].get<std::string>();
-
-        std::string haystack = name + " ";
-        haystack += it->value("title", "");
-        haystack += " ";
-        haystack += it->value("description", "");
-        haystack += " ";
-        haystack += ToolCategoryForName(name);
-        haystack += " ";
-        haystack += AliasesForTool(name);
-
-        std::string haystack_lower = ToLower(haystack);
-        std::istringstream terms(query_lower);
-        std::string term;
-        bool has_terms = false;
-        bool matches = true;
-
-        while (terms >> term)
-        {
-            has_terms = true;
-
-            if (haystack_lower.find(term) == std::string::npos)
-            {
-                matches = false;
-                break;
-            }
-        }
-
-        if (has_terms && matches)
-        {
-            tools.push_back(ToolToSearchJson(*it));
-
-            if (tools.size() >= kMcpSearchToolLimit)
-                return tools;
-        }
-    }
-
-    return tools;
-}
-
-bool McpToolRegistry::IsRouterTool(const std::string& tool_name, const std::string& router_tool_name) const
-{
-    return NormalizeToolName(tool_name) == router_tool_name;
-}
-
-size_t McpToolRegistry::GetSearchToolLimit() const
-{
-    return kMcpSearchToolLimit;
-}
-
 bool McpToolRegistry::IsRouterToolName(const std::string& tool_name) const
 {
     std::string name = NormalizeToolName(tool_name);
 
-    return (name == "list_tool_categories") ||
-           (name == "get_category_tools") ||
-           (name == "get_tool_info") ||
-           (name == "search_tools") ||
-           (name == "execute_tool");
+    return (name == "search_tools") || (name == "execute_tool");
 }
 
 std::string McpToolRegistry::NormalizeToolName(std::string tool_name) const
 {
     size_t pos = 0;
+
     while ((pos = tool_name.find('.', pos)) != std::string::npos)
     {
         tool_name[pos] = '_';
@@ -634,6 +579,11 @@ std::string McpToolRegistry::NormalizeToolName(std::string tool_name) const
     }
 
     return tool_name;
+}
+
+bool McpToolRegistry::StringContains(const std::string& text, const std::string& needle) const
+{
+    return text.find(needle) != std::string::npos;
 }
 
 std::string McpToolRegistry::ToLower(const std::string& text) const
@@ -644,11 +594,6 @@ std::string McpToolRegistry::ToLower(const std::string& text) const
         result[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(result[i])));
 
     return result;
-}
-
-bool McpToolRegistry::StringContains(const std::string& text, const std::string& needle) const
-{
-    return text.find(needle) != std::string::npos;
 }
 
 bool McpToolRegistry::ToolNameInList(const std::string& name, const char* const* tools, size_t count) const
@@ -664,23 +609,7 @@ bool McpToolRegistry::ToolNameInList(const std::string& name, const char* const*
 
 bool McpToolRegistry::IsDirectToolName(const std::string& tool_name) const
 {
-    std::string name = NormalizeToolName(tool_name);
-
-    return (name == "load_media") ||
-           (name == "get_media_info") ||
-           (name == "debug_pause") ||
-           (name == "debug_continue") ||
-           (name == "debug_step_into") ||
-           (name == "get_6502_status") ||
-           (name == "get_cpu_status") ||
-           (name == "get_z80_status") ||
-           (name == "get_huc6280_status") ||
-           (name == "read_memory") ||
-           (name == "write_memory") ||
-           (name == "get_disassembly") ||
-           (name == "set_breakpoint") ||
-           (name == "get_screenshot") ||
-           (name == "controller_button");
+    return ToolNameInList(NormalizeToolName(tool_name), kMcpDirectTools, MCP_ARRAY_COUNT(kMcpDirectTools));
 }
 
 std::string McpToolRegistry::ToolCategoryForName(const std::string& tool_name) const
@@ -744,6 +673,7 @@ const json* McpToolRegistry::FindTool(const std::string& tool_name) const
     for (json::const_iterator it = m_tools.begin(); it != m_tools.end(); ++it)
     {
         std::string name = (*it)["name"].get<std::string>();
+
         if (NormalizeToolName(name) == normalized_name)
             return &(*it);
     }
@@ -751,54 +681,15 @@ const json* McpToolRegistry::FindTool(const std::string& tool_name) const
     return NULL;
 }
 
-bool McpToolRegistry::HasToolInCategory(const std::string& category, bool include_direct) const
+bool McpToolRegistry::HasToolInCategory(const std::string& category) const
 {
     for (json::const_iterator it = m_tools.begin(); it != m_tools.end(); ++it)
     {
-        std::string name = (*it)["name"].get<std::string>();
-
-        if (!include_direct && IsDirectToolName(name))
-            continue;
-
-        if (ToolCategoryForName(name) == category)
+        if (ToolCategoryForName((*it)["name"].get<std::string>()) == category)
             return true;
     }
 
     return false;
-}
-
-bool McpToolRegistry::HasRoutedToolInCategory(const std::string& category) const
-{
-    return HasToolInCategory(category, false);
-}
-
-int McpToolRegistry::CountToolsInCategory(const std::string& category, bool include_direct) const
-{
-    int count = 0;
-
-    for (json::const_iterator it = m_tools.begin(); it != m_tools.end(); ++it)
-    {
-        std::string name = (*it)["name"].get<std::string>();
-
-        if (!include_direct && IsDirectToolName(name))
-            continue;
-
-        if (ToolCategoryForName(name) == category)
-            count++;
-    }
-
-    return count;
-}
-
-json McpToolRegistry::ToolToSummaryJson(const json& tool) const
-{
-    json result;
-    std::string name = tool.value("name", "");
-
-    result["name"] = name;
-    result["description"] = tool.value("description", "");
-
-    return result;
 }
 
 json McpToolRegistry::ToolToSearchJson(const json& tool) const
@@ -806,37 +697,11 @@ json McpToolRegistry::ToolToSearchJson(const json& tool) const
     json result;
     std::string name = tool.value("name", "");
 
-    result["category"] = ToolCategoryForName(name);
-    result["tool"] = name;
-    result["description"] = tool.value("description", "");
-
-    if (IsDirectToolName(name))
-        result["category"] = "direct";
-
-    return result;
-}
-
-json McpToolRegistry::ToolToInfoJson(const json& tool) const
-{
-    json result;
-    std::string name = tool.value("name", "");
-
     result["name"] = name;
-    result["title"] = tool.value("title", name);
     result["description"] = tool.value("description", "");
-    result["category"] = ToolCategoryForName(name);
-    result["direct"] = IsDirectToolName(name);
 
     if (IsDirectToolName(name))
-        result["category"] = "direct";
-
-    if (tool.contains("inputSchema"))
-        result["inputSchema"] = tool["inputSchema"];
-    else
-        result["inputSchema"] = json::object();
-
-    if (tool.contains("annotations"))
-        result["annotations"] = tool["annotations"];
+        result["direct"] = true;
 
     return result;
 }

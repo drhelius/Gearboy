@@ -273,9 +273,6 @@ private:
     json BuildToolList();
     void EnsureToolRegistry();
     void AddRouterTools(json& tools);
-    json HandleRouterListCategories();
-    json HandleRouterGetCategoryTools(const json& arguments);
-    json HandleRouterGetToolInfo(const json& arguments);
     json HandleRouterSearchTools(const json& arguments);
     void SendToolResult(const json& id, const json& result);
 

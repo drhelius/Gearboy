@@ -38,37 +38,27 @@ public:
     bool HasCategory(const std::string& category) const;
     bool ValidateArguments(const std::string& tool_name, const json& arguments, std::string& error) const;
 
-    json GetStats() const;
-    json GetCategories() const;
     json GetCategoryNames() const;
     json GetDirectTools() const;
-    json GetToolsInCategory(const std::string& category) const;
-    json GetToolInfo(const std::string& tool_name) const;
-    std::string GetCategoryTitle(const std::string& category) const;
-    std::string GetCategoryDescription(const std::string& category) const;
-    int GetCategoryToolCount(const std::string& category) const;
-    json SearchTools(const std::string& query) const;
+    json GetToolSchema(const std::string& tool_name) const;
+    json SearchTools(const std::string& query, const std::string& category) const;
 
     bool IsRouterTool(const std::string& tool_name, const std::string& router_tool_name) const;
-    size_t GetSearchToolLimit() const;
 
 private:
+    std::string GetCategoryDescription(const std::string& category) const;
     bool IsRouterToolName(const std::string& tool_name) const;
     std::string NormalizeToolName(std::string tool_name) const;
-    std::string ToLower(const std::string& text) const;
     bool StringContains(const std::string& text, const std::string& needle) const;
+    std::string ToLower(const std::string& text) const;
     bool ToolNameInList(const std::string& name, const char* const* tools, size_t count) const;
     bool IsDirectToolName(const std::string& tool_name) const;
     std::string ToolCategoryForName(const std::string& tool_name) const;
     std::string AliasesForTool(const std::string& tool_name) const;
 
     const json* FindTool(const std::string& tool_name) const;
-    bool HasToolInCategory(const std::string& category, bool include_direct) const;
-    bool HasRoutedToolInCategory(const std::string& category) const;
-    int CountToolsInCategory(const std::string& category, bool include_direct) const;
-    json ToolToSummaryJson(const json& tool) const;
+    bool HasToolInCategory(const std::string& category) const;
     json ToolToSearchJson(const json& tool) const;
-    json ToolToInfoJson(const json& tool) const;
 
 private:
     json m_tools;
