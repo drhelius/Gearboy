@@ -731,16 +731,14 @@ static void apply_shader_source_palette(void)
 
 static void apply_configured_dmg_palette(void)
 {
-    if (config_video.palette < 6)
+    int custom = config_video.palette - 6;
+
+    if (custom < 0 || custom >= config_max_custom_palettes)
     {
         emu_dmg_predefined_palette(config_video.palette);
     }
     else
     {
-        int custom = config_video.palette - 6;
-        if (custom < 0 || custom >= config_max_custom_palettes)
-            return;
-
         GB_Color c0 = config_video.color[custom][0];
         GB_Color c1 = config_video.color[custom][1];
         GB_Color c2 = config_video.color[custom][2];

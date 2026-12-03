@@ -209,7 +209,7 @@ static inline void process(config_Operation operation)
     CONFIG_INT_RANGE("Video", "ScaleManual", config_video.scale_manual, 1, 1, 20);
     CONFIG_INT("Video", "AspectRatio", config_video.ratio, 0);
     CONFIG_BOOL("Video", "FPS", config_video.fps, false);
-    CONFIG_INT_RANGE("Video", "Palette", config_video.palette, 0, 0, 10);
+    CONFIG_INT_RANGE("Video", "Palette", config_video.palette, 0, 0, 13);
     CONFIG_BOOL("Video", "ColorCorrection", config_video.color_correction, true);
     CONFIG_BOOL("Video", "SpriteLimit", config_video.sprite_limit, false);
     CONFIG_INT_RANGE("Video", "ShaderMode", config_video.shader_mode, config_ShaderMode_PixelPerfect, config_ShaderMode_PixelPerfect, config_ShaderMode_External);

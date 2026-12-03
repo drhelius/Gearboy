@@ -92,13 +92,14 @@ static float custom_palette[config_max_custom_palettes][4][3];
 
 static void update_palette(void)
 {
-    if (config_video.palette < 6)
+    int custom = config_video.palette - 6;
+
+    if (custom < 0 || custom >= config_max_custom_palettes)
     {
         emu_dmg_predefined_palette(config_video.palette);
     }
     else
     {
-        int custom = config_video.palette - 6;
         for (int c = 0; c < 4; c++)
         {
             config_video.color[custom][c].red = (u8)(custom_palette[custom][c][0] * 255.0f);
@@ -942,9 +943,19 @@ static void menu_video(void)
 
         if (ImGui::BeginMenu("Palette"))
         {
-            ImGui::PushItemWidth(130.0f);
-            if (ImGui::Combo("##palette", &config_video.palette, "Original\0Sharp\0Black & White\0Autumn\0Soft\0Slime\0Custom 1\0Custom 2\0Custom 3\0Custom 4\0Custom 5\0\0", 11))
+            static const int palette_order[] = { 0, 1, 2, 3, 4, 5, 11, 12, 13, 6, 7, 8, 9, 10 };
+            int palette_item = 0;
+
+            for (int i = 0; i < IM_ARRAYSIZE(palette_order); i++)
             {
+                if (palette_order[i] == config_video.palette)
+                    palette_item = i;
+            }
+
+            ImGui::PushItemWidth(130.0f);
+            if (ImGui::Combo("##palette", &palette_item, "Original\0Sharp\0Black & White\0Autumn\0Soft\0Slime\0Frost\0Jade\0Sunset\0Custom 1\0Custom 2\0Custom 3\0Custom 4\0Custom 5\0\0", IM_ARRAYSIZE(palette_order)))
+            {
+                config_video.palette = palette_order[palette_item];
                 update_palette();
             }
             ImGui::PopItemWidth();

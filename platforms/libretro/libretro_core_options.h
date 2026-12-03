@@ -283,6 +283,9 @@ struct retro_core_option_v2_definition option_defs_us[] = {
             { "Autumn",   NULL },
             { "Soft",     NULL },
             { "Slime",    NULL },
+            { "Frost",    NULL },
+            { "Jade",     NULL },
+            { "Sunset",   NULL },
             { NULL, NULL },
         },
         "Original"
