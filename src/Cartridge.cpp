@@ -621,6 +621,16 @@ bool Cartridge::IsBarcodeBoySupported() const
     return (m_iFeatures & GB_DB_FEATURE_BARCODE_BOY) != 0;
 }
 
+bool Cartridge::IsPS2KeyboardSupported() const
+{
+    if (strcmp(m_szName, "LSDJ") == 0 || strncmp(m_szName, "LSDj-v", 6) == 0)
+        return true;
+
+    return m_pTheROM[0x144] == 'X' && 
+           m_pTheROM[0x145] == 'T' &&
+           (m_pTheROM[0x0EF] & LinkSupportsPS2);
+}
+
 bool Cartridge::IsBootLogoSwapDisabled() const
 {
     return (m_iFeatures & GB_DB_FEATURE_NO_BOOT_LOGO_SWAP) != 0;
