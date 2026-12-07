@@ -110,6 +110,8 @@ static void process_dialog_result(FileDialogID id, const char* path);
 
 static bool begin_dialog(void)
 {
+    finish_dialog();
+
     if (dialog_active || (pending_dialog_id != FileDialog_None))
         return false;
 
@@ -608,7 +610,7 @@ static void complete_dialog(const FileDialogResult& result)
 
     FileDialogID id = result.id;
 
-    if (result.files.empty())
+    if (result.files.empty() || result.files[0].empty())
         return;
 
     pending_dialog_id = id;
