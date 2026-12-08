@@ -59,8 +59,6 @@ int application_headless_init(const ApplicationParams& params)
         return 2;
     }
 
-    config_debug.debug = true;
-
     emu_audio_volume(0.0f);
 
     if (!config_emulator.dmg_bootrom_path.empty())

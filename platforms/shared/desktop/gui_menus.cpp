@@ -1527,7 +1527,7 @@ static void menu_debug(void)
 
         ImGui::Separator();
 
-        if (ImGui::BeginMenu("MCP Server", config_debug.debug))
+        if (ImGui::BeginMenu("MCP Server"))
         {
             bool mcp_running = emu_mcp_is_running();
             int transport_mode = emu_mcp_get_transport_mode();
