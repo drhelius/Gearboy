@@ -1957,7 +1957,7 @@ static void add_symbol_popup(void)
         static bool symbol_modified = false;
 
         if (!symbol_modified && selected_address >= 0 && selected_bank >= 0)
-            snprintf(address, 8, "%02X:%04X", selected_bank, selected_address);
+            snprintf(address, 8, "%02X:%04X", (u8)selected_bank, (u16)selected_address);
 
         ImGui::Text("Name:");
         ImGui::PushItemWidth(200);ImGui::SetItemDefaultFocus();
