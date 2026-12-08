@@ -27,6 +27,7 @@ jobs:
           artifact_name: ubuntu24.04-x64
         - os: ubuntu-26.04
           artifact_name: ubuntu26.04-x64
+          cppflags: -ffat-lto-objects
         - os: ubuntu-24.04-arm
           artifact_name: ubuntu24.04-arm64
         - os: ubuntu-26.04-arm
@@ -70,8 +71,10 @@ jobs:
       run: |
         echo "BUILD_NUMBER=$(git describe --abbrev=7 --dirty --always --tags)" >> $GITHUB_ENV
     - name: make
-      run: make
+      run: make -j$(nproc)
       working-directory: platforms/linux
+      env:
+        CPPFLAGS: ${{ matrix.cppflags }}
     - name: Prepare artifact directory
       run: |
         mkdir -p artifact/mcp
