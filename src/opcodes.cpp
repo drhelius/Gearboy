@@ -144,12 +144,12 @@ void Processor::OPCode0x10()
             if (m_bCGBSpeed)
             {
                 m_iSpeedMultiplier = 1;
-                m_pMemory->Load(0xFF4D, 0x80);
+                m_pMemory->Load(0xFF4D, 0xFE);
             }
             else
             {
                 m_iSpeedMultiplier = 0;
-                m_pMemory->Load(0xFF4D, 0x00);
+                m_pMemory->Load(0xFF4D, 0x7E);
             }
 
             m_iMachineCycle = 4 >> m_iSpeedMultiplier;
