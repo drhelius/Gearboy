@@ -55,6 +55,7 @@ public:
     void WriteCGBLCDRAM(u16 address, u8 value);
     void SwitchCGBLCDRAM(u8 value);
     INLINE bool IsVRAMAccessBlocked() const;
+    INLINE bool IsOAMAccessBlocked() const;
     u8 Retrieve(u16 address);
     void Load(u16 address, u8 value);
     u8 DebugRetrieve(u16 address);

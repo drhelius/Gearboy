@@ -43,6 +43,9 @@ private:
 
 inline u8 CommonMemoryRule::PerformRead(u16 address)
 {
+    if (m_bCGB && address >= 0xFE00 && address < 0xFEA0 && m_pMemory->IsOAMAccessBlocked())
+        return 0xFF;
+
     if (m_bCGB)
     {
         switch (address & 0xE000)
@@ -76,6 +79,9 @@ inline u8 CommonMemoryRule::PerformRead(u16 address)
 
 inline void CommonMemoryRule::PerformWrite(u16 address, u8 value)
 {
+    if (m_bCGB && address >= 0xFE00 && address < 0xFEA0 && m_pMemory->IsOAMAccessBlocked())
+        return;
+
     switch (address & 0xE000)
     {
         case 0x8000:

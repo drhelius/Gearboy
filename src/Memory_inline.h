@@ -298,6 +298,12 @@ INLINE bool Memory::IsVRAMAccessBlocked() const
     return IsValidPointer(m_pVideo) && m_pVideo->VRAMAccessBlocked();
 }
 
+INLINE bool Memory::IsOAMAccessBlocked() const
+{
+    return IsValidPointer(m_pVideo) && m_pVideo->IsScreenEnabled() &&
+        (m_pVideo->GetCurrentStatusMode() == 2 || m_pVideo->GetCurrentStatusMode() == 3);
+}
+
 INLINE bool Memory::IsHDMAEnabled() const
 {
     return m_bHDMAEnabled;
