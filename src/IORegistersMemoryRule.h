@@ -163,6 +163,10 @@ INLINE void IORegistersMemoryRule::TraceAPURegister(u16 address, u8 raw)
 
 inline u8 IORegistersMemoryRule::PerformRead(u16 address)
 {
+    // CGB-only and unmapped I/O registers read as ones on DMG.
+    if (!m_bCGB && address >= 0xFF4C && address <= 0xFF7F)
+        return 0xFF;
+
     switch (address)
     {
         case 0xFF00:
@@ -338,6 +342,10 @@ inline u8 IORegistersMemoryRule::PerformRead(u16 address)
 
 inline void IORegistersMemoryRule::PerformWrite(u16 address, u8 value)
 {
+    // Preserve the boot ROM disable register; other CGB-only I/O is absent.
+    if (!m_bCGB && address >= 0xFF4C && address <= 0xFF7F && address != 0xFF50)
+        return;
+
     switch (address)
     {
         case 0xFF00:
@@ -780,8 +788,8 @@ inline void IORegistersMemoryRule::PerformWrite(u16 address, u8 value)
         }
         case 0xFFFF:
         {
-            // IE
-            m_pMemory->Load(address, value & 0x1F);
+            // IE: upper bits are readable storage, but cannot request interrupts.
+            m_pMemory->Load(address, value);
             break;
         }
         default:
