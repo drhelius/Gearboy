@@ -804,6 +804,13 @@ INLINE u8 Processor::RunFor(u8 ticks)
         m_run_to_breakpoint_hit = false;
 #endif
 
+        if (unlikely(m_bLocked))
+        {
+            m_iCurrentClockCycles = m_iMachineCycle;
+            executed += m_iCurrentClockCycles;
+            continue;
+        }
+
         if (m_iAccurateOPCodeState == 0 && m_bHalt)
         {
             m_iCurrentClockCycles += m_iMachineCycle;

@@ -36,6 +36,7 @@ Processor::Processor(Memory* pMemory)
     InitOPCodeTable();
     m_bIME = false;
     m_bHalt = false;
+    m_bLocked = false;
     m_bCGBSpeed = false;
     m_iSpeedMultiplier = 0;
     m_iMachineCycle = 4;
@@ -126,6 +127,9 @@ void Processor::Init()
 NO_INLINE COLD void Processor::InvalidOPCode()
 {
     Debug("--> ** INVALID OP Code");
+    // Undefined SM83 opcodes lock instruction execution until reset.
+    m_bLocked = true;
+    m_iCurrentClockCycles += m_iMachineCycle;
 }
 
 void Processor::Reset(bool bCGB, bool bGBA, bool bSGB)
@@ -133,6 +137,7 @@ void Processor::Reset(bool bCGB, bool bGBA, bool bSGB)
     m_bCGB = bCGB;
     m_bIME = false;
     m_bHalt = false;
+    m_bLocked = false;
     m_bCGBSpeed = false;
     m_iSpeedMultiplier = 0;
     m_iMachineCycle = 4;
@@ -1236,7 +1241,7 @@ bool Processor::RunToBreakpointHit()
 
 bool Processor::Halted()
 {
-    return m_bHalt;
+    return m_bHalt || m_bLocked;
 }
 
 void Processor::EnableBreakpoints(bool enable, bool irqs)
@@ -1546,6 +1551,7 @@ void Processor::SaveState(std::ostream& stream)
     stream.write(reinterpret_cast<const char*> (&m_iAccurateOPCodeState), sizeof(m_iAccurateOPCodeState));
     stream.write(reinterpret_cast<const char*> (&m_iReadCache), sizeof(m_iReadCache));
     stream.write(reinterpret_cast<const char*> (&m_OpcodeCache), sizeof(m_OpcodeCache));
+    stream.write(reinterpret_cast<const char*> (&m_bLocked), sizeof(m_bLocked));
 }
 
 void Processor::LoadState(std::istream& stream, u32 version)
@@ -1595,6 +1601,10 @@ void Processor::LoadState(std::istream& stream, u32 version)
     m_OpcodeCache = 0xFFFF;
     if (version >= 112)
         stream.read(reinterpret_cast<char*> (&m_OpcodeCache), sizeof(m_OpcodeCache));
+
+    m_bLocked = false;
+    if (version >= 118)
+        stream.read(reinterpret_cast<char*> (&m_bLocked), sizeof(m_bLocked));
 
     int serial_bit = m_iSerialBit;
     int serial_cycles = m_iSerialCycles;

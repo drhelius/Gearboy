@@ -203,6 +203,7 @@ private:
     SixteenBitRegister PC;
     bool m_bIME;
     bool m_bHalt;
+    bool m_bLocked;
     bool m_bBranchTaken;
     bool m_bSkipPCBug;
     unsigned int m_iCurrentClockCycles;
