@@ -413,7 +413,7 @@ void Memory::SwitchCGBDMA(u8 value)
         }
         else
         {
-            m_HDMA[4] = 0xFF;
+            m_HDMA[4] = value | 0x80;
             m_bHDMAEnabled = false;
             TraceLCDDMAEvent(TRACE_LCD_CGB_DMA_CANCEL, m_HDMASource & 0xFFF0,
                 (m_HDMADestination & 0x1FF0) | 0x8000, (u16)m_iHDMABytes);
