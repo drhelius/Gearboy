@@ -884,13 +884,8 @@ INLINE u8 Processor::RunFor(u8 ticks)
                     opcode = fetch ? m_pMemory->Read(PC.GetValue()) : (u8)(m_OpcodeCache >> 8);
                     if (fetch)
                         m_OpcodeCache |= opcode << 8;
+                    // The HALT bug suppresses only the initial opcode fetch increment.
                     PC.Increment();
-
-                    if (m_bSkipPCBug)
-                    {
-                        halt_bug_active = true;
-                        PC.Decrement();
-                    }
                 }
                 else
                 {
