@@ -768,23 +768,19 @@ INLINE void Video::RenderSprite(int line, int sprite, int sprite_height, int lin
         int position = line_width + bufferX;
         u8 color_cache = m_pColorCacheBuffer[position];
 
-        if (m_bCGB)
-        {
-            if (IsSetBit(color_cache, 2))
-                continue;
-        }
-        else
-        {
-            int sprite_x_cache = m_pSpriteXCacheBuffer[position];
-            if (IsSetBit(color_cache, 3) && (sprite_x_cache < sprite_x))
-                continue;
-        }
-
-        if (!aboveBG && (color_cache & 0x03))
+        // Resolve OBJ-to-OBJ priority before comparing the winning pixel
+        // with the background. A hidden opaque OBJ still masks lower OBJs.
+        if (IsSetBit(color_cache, 3))
             continue;
 
         m_pColorCacheBuffer[position] = SetBit(color_cache, 3);
         m_pSpriteXCacheBuffer[position] = sprite_x;
+
+        if ((!m_bCGB || IsSetBit(m_pMemory->Retrieve(0xFF40), 0)) &&
+                (color_cache & 0x03) &&
+                (!aboveBG || (m_bCGB && IsSetBit(color_cache, 2))))
+            continue;
+
         if (m_bCGB)
         {
             m_pColorFrameBuffer[position] =
@@ -832,21 +828,47 @@ void Video::RenderSprites(int line)
             break;
     }
 
-    for (int selected = visible_count - 1; selected >= 0; selected--)
-        RenderSprite(line, visible_sprites[selected], sprite_height, line_width);
+    RenderSelectedSprites(line, visible_sprites, visible_count, sprite_height, line_width);
 }
 
 void Video::RenderSpritesNoLimit(int line, int sprite_height, int line_width)
 {
-    for (int sprite = 39; sprite >= 0; sprite--)
+    u8 visible_sprites[40];
+    int visible_count = 0;
+    for (int sprite = 0; sprite < 40; sprite++)
     {
         int sprite_y = m_pMemory->Retrieve(0xFE00 + (sprite << 2)) - 16;
 
         if ((sprite_y > line) || ((sprite_y + sprite_height) <= line))
             continue;
 
-        RenderSprite(line, sprite, sprite_height, line_width);
+        visible_sprites[visible_count++] = (u8)sprite;
     }
+
+    RenderSelectedSprites(line, visible_sprites, visible_count, sprite_height, line_width);
+}
+
+void Video::RenderSelectedSprites(int line, u8* sprites, int count, int sprite_height, int line_width)
+{
+    // CGB uses OAM order; DMG uses ascending X, breaking ties by OAM order.
+    if (!m_bCGB)
+    {
+        for (int i = 1; i < count; i++)
+        {
+            u8 sprite = sprites[i];
+            u8 x = m_pMemory->Retrieve(0xFE01 + (sprite << 2));
+            int j = i;
+            while (j > 0 && m_pMemory->Retrieve(0xFE01 + (sprites[j - 1] << 2)) > x)
+            {
+                sprites[j] = sprites[j - 1];
+                j--;
+            }
+            sprites[j] = sprite;
+        }
+    }
+
+    for (int i = 0; i < count; i++)
+        RenderSprite(line, sprites[i], sprite_height, line_width);
 }
 
 void Video::UpdateStatRegister()

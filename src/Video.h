@@ -70,6 +70,7 @@ private:
     void RenderWindow(int line);
     void RenderSprites(int line);
     NO_INLINE void RenderSpritesNoLimit(int line, int spriteHeight, int lineWidth);
+    void RenderSelectedSprites(int line, u8* sprites, int count, int spriteHeight, int lineWidth);
     INLINE void RenderSprite(int line, int sprite, int spriteHeight, int lineWidth);
     void RebuildCGBRenderPalettes();
     NO_INLINE void UpdateCGBRenderPalette(bool background, int palette, int color);
