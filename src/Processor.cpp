@@ -309,12 +309,18 @@ void Processor::LogSerialEvent(u8 event, u64 link_cycle)
 
 void Processor::ServeInterrupt(Interrupts interrupt)
 {
-    u8 if_reg = m_pMemory->Retrieve(0xFF0F);
     m_bIME = false;
 #if !defined(GEARBOY_DISABLE_DISASSEMBLER)
     u16 old_pc = PC.GetValue();
 #endif
-    StackPush(&PC);
+    // The interrupt selection is latched between the two stack writes.
+    // In particular, the upper byte can overwrite IE and cancel or redirect it.
+    SP.Decrement();
+    m_pMemory->Write(SP.GetValue(), PC.GetHigh());
+    interrupt = InterruptPending();
+    SP.Decrement();
+    m_pMemory->Write(SP.GetValue(), PC.GetLow());
+    u8 if_reg = m_pMemory->Retrieve(0xFF0F);
     m_iCurrentClockCycles += AdjustedCycles(20);
     
     switch (interrupt)
@@ -342,6 +348,7 @@ void Processor::ServeInterrupt(Interrupts interrupt)
             PC.SetValue(0x0060);
             break;
         case None_Interrupt:
+            PC.SetValue(0x0000);
             break;
     }
 
