@@ -102,7 +102,7 @@ inline void Processor::ResetTIMACycles()
 
 inline u16 Processor::GetDIVCounter() const
 {
-    return ((u16)m_pMemory->Retrieve(0xFF04) << 8) | (m_iDIVCycles & 0xFF);
+    return ((u16)m_pMemory->Retrieve(0xFF04) << 8) | ((m_iDIVCycles << m_iSpeedMultiplier) & 0xFF);
 }
 
 inline void Processor::IncrementTIMA()
