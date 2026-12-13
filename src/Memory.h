@@ -67,6 +67,9 @@ public:
     void InvalidateDisassemblerRecords(u32 start, u32 size);
     void LoadBank0and1FromROM(u8* pTheROM);
     void PerformDMA(u8 value);
+    void TickOAMDMA(unsigned int clocks);
+    INLINE bool OAMDMAActive() const;
+    INLINE bool OAMDMAInProgress() const;
     void SwitchCGBDMA(u8 value);
     unsigned int PerformHDMA();
     void PerformGDMA(u8 value);
@@ -77,7 +80,7 @@ public:
     int GetCurrentCGBRAMBank();
     int GetCurrentLCDRAMBank();
     void SaveState(std::ostream& stream);
-    void LoadState(std::istream& stream);
+    void LoadState(std::istream& stream, unsigned int version);
     u8* GetROM0();
     u8* GetROM1();
     u8* GetVRAM();
@@ -105,6 +108,10 @@ private:
     void LoadBootroom(const char* szFilePath, bool gbc);
     NO_INLINE void CheckMemoryHooks(u16 address, bool write);
     bool IsHDMASourceInvalid() const;
+    int OAMDMABus(u16 address) const;
+    bool OAMDMAConflicts(u16 address) const;
+    u8 ReadOAMDMASource(u16 address);
+    void ResetOAMDMA();
     INLINE void TraceLCDDMAEvent(u8 event, u16 source, u16 destination, u16 length);
     NO_INLINE void LogLCDDMAEvent(u8 event, u16 source, u16 destination, u16 length);
 
@@ -124,6 +131,14 @@ private:
     int m_iCurrentLCDRAMBank;
     u8* m_pWRAMBanks;
     u8* m_pLCDRAMBank1;
+    // DMG OAM DMA timing state (separate from CGB VRAM DMA).
+    u16 m_OAMDMASource;
+    u16 m_OAMDMAPendingSource;
+    u8 m_iOAMDMAIndex;
+    u8 m_iOAMDMADelay;
+    u8 m_iOAMDMAClocks;
+    u8 m_OAMDMAData;
+    bool m_bOAMDMAReading;
     bool m_bHDMAEnabled;
     int m_iHDMABytes;
     u8 m_HDMA[5];

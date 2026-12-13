@@ -807,6 +807,8 @@ INLINE u8 Processor::RunFor(u8 ticks)
         if (unlikely(m_bLocked))
         {
             m_iCurrentClockCycles = m_iMachineCycle;
+            if (unlikely(m_pMemory->OAMDMAInProgress()))
+                m_pMemory->TickOAMDMA(m_iCurrentClockCycles);
             executed += m_iCurrentClockCycles;
             continue;
         }
@@ -974,6 +976,9 @@ INLINE u8 Processor::RunFor(u8 ticks)
             }
         }
 
+        // Advance DMA even when RunFor batches several CPU instructions.
+        if (unlikely(m_pMemory->OAMDMAInProgress()))
+            m_pMemory->TickOAMDMA(m_iCurrentClockCycles);
         executed += m_iCurrentClockCycles;
     }
 

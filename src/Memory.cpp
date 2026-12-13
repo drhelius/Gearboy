@@ -45,6 +45,7 @@ Memory::Memory()
     m_bCGB = false;
     m_iCurrentWRAMBank = 1;
     m_iCurrentLCDRAMBank = 0;
+    ResetOAMDMA();
     m_bHDMAEnabled = false;
     m_iHDMABytes = 0;
     for (int i = 0; i < 5; i++)
@@ -177,6 +178,7 @@ void Memory::Reset(bool bCGB, bool bSGB)
     m_bCurrentRuleMapsROMDirectly = false;
     m_iCurrentWRAMBank = 1;
     m_iCurrentLCDRAMBank = 0;
+    ResetOAMDMA();
     m_bHDMAEnabled = false;
     m_iHDMABytes = 0;
     m_HDMATraceSource = 0;
@@ -350,15 +352,54 @@ void Memory::LoadBank0and1FromROM(u8* pTheROM)
     }
 }
 
+void Memory::ResetOAMDMA()
+{
+    m_OAMDMASource = 0;
+    m_OAMDMAPendingSource = 0;
+    m_iOAMDMAIndex = 0xA0;
+    m_iOAMDMADelay = 0;
+    m_iOAMDMAClocks = 0;
+    m_OAMDMAData = 0xFF;
+    m_bOAMDMAReading = false;
+}
+
+int Memory::OAMDMABus(u16 address) const
+{
+    if (address >= 0xFE00)
+        return -1;
+    if (address >= 0x8000 && address < 0xA000)
+        return 1; // VRAM bus
+    return 0; // cartridge / DMG external bus
+}
+
+bool Memory::OAMDMAConflicts(u16 address) const
+{
+    if (address >= 0xFE00)
+        return false;
+    int source_bus = m_OAMDMASource >= 0xE000 ? 0 : OAMDMABus(m_OAMDMASource);
+    return OAMDMABus(address) == source_bus;
+}
+
+u8 Memory::ReadOAMDMASource(u16 address)
+{
+    if (address >= 0xE000)
+        address &= 0xDFFF;
+    if (address >= 0x8000 && address < 0xA000)
+        return Retrieve(address);
+    m_bOAMDMAReading = true;
+    u8 result = Read(address);
+    m_bOAMDMAReading = false;
+    return result;
+}
+
 void Memory::PerformDMA(u8 value)
 {
-    u16 address = value << 8;
-    u16 source = address;
-
-    TraceLCDDMAEvent(TRACE_LCD_OAM_DMA_START, source, 0xFE00, 0x00A0);
-
+    // Keep CGB transfer behavior unchanged until its separate buses and timing
+    // are modeled together.
     if (m_bCGB)
     {
+        u16 address = value << 8;
+        TraceLCDDMAEvent(TRACE_LCD_OAM_DMA_START, address, 0xFE00, 0x00A0);
         if (address >= 0xE000)
         {
             // High source pages still trigger a transfer; the source bus reads FF.
@@ -380,17 +421,44 @@ void Memory::PerformDMA(u8 value)
             for (int i = 0; i < 0xA0; i++)
                 Load(0xFE00 + i, Read(address + i));
         }
+        TraceLCDDMAEvent(TRACE_LCD_OAM_DMA_END, address, 0xFE00, 0x00A0);
+        return;
     }
-    else
+    // A restart request does not stop the previous transfer immediately.
+    m_OAMDMAPendingSource = value << 8;
+    m_iOAMDMADelay = 2;
+}
+
+void Memory::TickOAMDMA(unsigned int clocks)
+{
+    if (!OAMDMAActive() && !m_iOAMDMADelay)
+        return;
+    const unsigned int cycle = 4;
+    unsigned int remaining = m_iOAMDMAClocks + clocks;
+    while (remaining >= cycle)
     {
-        if (address >= 0xE000)
-            address &= 0xDFFF;
-
-        for (int i = 0; i < 0xA0; i++)
-            Load(0xFE00 + i, Read(address + i));
+        remaining -= cycle;
+        if (m_iOAMDMADelay && --m_iOAMDMADelay == 0)
+        {
+            m_OAMDMASource = m_OAMDMAPendingSource;
+            m_iOAMDMAIndex = 0;
+            TraceLCDDMAEvent(TRACE_LCD_OAM_DMA_START, m_OAMDMASource, 0xFE00, 0xA0);
+            continue;
+        }
+        if (OAMDMAActive())
+        {
+            m_OAMDMAData = ReadOAMDMASource(m_OAMDMASource + m_iOAMDMAIndex);
+            Load(0xFE00 + m_iOAMDMAIndex, m_OAMDMAData);
+            if (++m_iOAMDMAIndex == 0xA0)
+                TraceLCDDMAEvent(TRACE_LCD_OAM_DMA_END, m_OAMDMASource, 0xFE00, 0xA0);
+        }
+        if (!OAMDMAActive() && !m_iOAMDMADelay)
+        {
+            remaining = 0;
+            break;
+        }
     }
-
-    TraceLCDDMAEvent(TRACE_LCD_OAM_DMA_END, source, 0xFE00, 0x00A0);
+    m_iOAMDMAClocks = static_cast<u8>(remaining);
 }
 
 void Memory::SwitchCGBDMA(u8 value)
@@ -585,9 +653,15 @@ void Memory::SaveState(std::ostream& stream)
     stream.write(reinterpret_cast<const char*> (m_HDMA), sizeof(m_HDMA));
     stream.write(reinterpret_cast<const char*> (&m_HDMASource), sizeof(m_HDMASource));
     stream.write(reinterpret_cast<const char*> (&m_HDMADestination), sizeof(m_HDMADestination));
+    stream.write(reinterpret_cast<const char*> (&m_OAMDMASource), sizeof(m_OAMDMASource));
+    stream.write(reinterpret_cast<const char*> (&m_OAMDMAPendingSource), sizeof(m_OAMDMAPendingSource));
+    stream.write(reinterpret_cast<const char*> (&m_iOAMDMAIndex), sizeof(m_iOAMDMAIndex));
+    stream.write(reinterpret_cast<const char*> (&m_iOAMDMADelay), sizeof(m_iOAMDMADelay));
+    stream.write(reinterpret_cast<const char*> (&m_iOAMDMAClocks), sizeof(m_iOAMDMAClocks));
+    stream.write(reinterpret_cast<const char*> (&m_OAMDMAData), sizeof(m_OAMDMAData));
 }
 
-void Memory::LoadState(std::istream& stream)
+void Memory::LoadState(std::istream& stream, unsigned int version)
 {
     using namespace std;
 
@@ -603,6 +677,20 @@ void Memory::LoadState(std::istream& stream)
     stream.read(reinterpret_cast<char*> (m_HDMA), sizeof(m_HDMA));
     stream.read(reinterpret_cast<char*> (&m_HDMASource), sizeof(m_HDMASource));
     stream.read(reinterpret_cast<char*> (&m_HDMADestination), sizeof(m_HDMADestination));
+
+    ResetOAMDMA();
+    if (version >= 119)
+    {
+        stream.read(reinterpret_cast<char*> (&m_OAMDMASource), sizeof(m_OAMDMASource));
+        stream.read(reinterpret_cast<char*> (&m_OAMDMAPendingSource), sizeof(m_OAMDMAPendingSource));
+        stream.read(reinterpret_cast<char*> (&m_iOAMDMAIndex), sizeof(m_iOAMDMAIndex));
+        stream.read(reinterpret_cast<char*> (&m_iOAMDMADelay), sizeof(m_iOAMDMADelay));
+        stream.read(reinterpret_cast<char*> (&m_iOAMDMAClocks), sizeof(m_iOAMDMAClocks));
+        stream.read(reinterpret_cast<char*> (&m_OAMDMAData), sizeof(m_OAMDMAData));
+        if (m_bCGB || m_iOAMDMAIndex > 0xA0 || m_iOAMDMADelay > 2 || m_iOAMDMAClocks >= 4 ||
+            (m_OAMDMASource & 0xFF) || (m_OAMDMAPendingSource & 0xFF))
+            ResetOAMDMA();
+    }
 
     if (m_bHDMAEnabled)
     {

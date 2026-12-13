@@ -1372,7 +1372,7 @@ bool GearboyCore::LoadState(std::istream& stream)
         stream.seekg(core_state_offset);
     }
 
-    m_pMemory->LoadState(stream);
+    m_pMemory->LoadState(stream, header.version);
     m_pProcessor->LoadState(stream, header.version);
     m_pVideo->LoadState(stream, header.version);
     m_pInput->LoadState(stream, header.version);
@@ -1500,7 +1500,7 @@ bool GearboyCore::LoadStateLegacy(std::istream& stream, size_t size)
 
     Log("Loading legacy save state (%d bytes)...", static_cast<int>(size));
 
-    m_pMemory->LoadState(stream);
+    m_pMemory->LoadState(stream, GB_SAVESTATE_LEGACY_VERSION);
     m_pProcessor->LoadState(stream, GB_SAVESTATE_LEGACY_VERSION);
     m_pVideo->LoadState(stream, GB_SAVESTATE_LEGACY_VERSION);
     m_pInput->LoadState(stream, GB_SAVESTATE_LEGACY_VERSION);

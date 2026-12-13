@@ -31,6 +31,13 @@ INLINE void Memory::TraceLCDDMAEvent(u8 event, u16 source, u16 destination, u16 
 
 inline u8 Memory::Read(u16 address)
 {
+    if (unlikely(OAMDMAActive() && !m_bOAMDMAReading))
+    {
+        if (address >= 0xFE00 && address < 0xFEA0)
+            return 0xFF;
+        if (OAMDMAConflicts(address))
+            return m_OAMDMAData;
+    }
     #ifndef GEARBOY_DISABLE_DISASSEMBLER
     if (unlikely(m_pProcessor->HasMemoryHooks(true)))
         CheckMemoryHooks(address, false);
@@ -102,6 +109,11 @@ inline u8 Memory::Read(u16 address)
 
 inline void Memory::Write(u16 address, u8 value)
 {
+    if (unlikely(OAMDMAActive()))
+    {
+        if ((address >= 0xFE00 && address < 0xFEA0) || OAMDMAConflicts(address))
+            return;
+    }
     #ifndef GEARBOY_DISABLE_DISASSEMBLER
     if (unlikely(m_pProcessor->HasMemoryHooks(false)))
         CheckMemoryHooks(address, true);
@@ -302,6 +314,16 @@ INLINE bool Memory::IsOAMAccessBlocked() const
 {
     return IsValidPointer(m_pVideo) && m_pVideo->IsScreenEnabled() &&
         (m_pVideo->GetCurrentStatusMode() == 2 || m_pVideo->GetCurrentStatusMode() == 3);
+}
+
+INLINE bool Memory::OAMDMAActive() const
+{
+    return m_iOAMDMAIndex < 0xA0;
+}
+
+INLINE bool Memory::OAMDMAInProgress() const
+{
+    return OAMDMAActive() || m_iOAMDMADelay != 0;
 }
 
 INLINE bool Memory::IsHDMAEnabled() const
