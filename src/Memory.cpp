@@ -289,8 +289,7 @@ void Memory::Reset(bool bCGB, bool bSGB)
         u8 hdma4 = m_HDMA[3];
 
         m_HDMASource = (hdma1 << 8) | (hdma2 & 0xF0);
-        m_HDMADestination = ((hdma3 & 0x1F) << 8) | (hdma4 & 0xF0);
-        m_HDMADestination |= 0x8000;
+        m_HDMADestination = (hdma3 << 8) | (hdma4 & 0xF0);
     }
 }
 
@@ -522,8 +521,6 @@ unsigned int Memory::PerformHDMA()
         WriteCGBLCDRAM(destination + i, ReadVRAMDMASource(source + i));
 
     m_HDMADestination += 0x10;
-    if (m_HDMADestination == 0xA000)
-        m_HDMADestination = 0x8000;
 
     m_HDMASource += 0x10;
 
@@ -536,8 +533,11 @@ unsigned int Memory::PerformHDMA()
     m_iHDMABytes -= 0x10;
     m_HDMA[4]--;
 
-    if (m_HDMA[4] == 0xFF)
+    if (m_HDMA[4] == 0xFF || m_HDMADestination == 0)
+    {
+        m_HDMA[4] |= 0x80;
         m_bHDMAEnabled = false;
+    }
 
     TraceLCDDMAEvent(TRACE_LCD_CGB_DMA_BLOCK, source, destination, 0x0010);
     if (!m_bHDMAEnabled)
@@ -547,30 +547,38 @@ unsigned int Memory::PerformHDMA()
     return (m_pProcessor->CGBSpeed() ? 17 : 9) * (m_pProcessor->CGBSpeed() ? 2 : 4);
 }
 
-void Memory::PerformGDMA(u8 value)
+void Memory::PerformGDMA(u8 /*value*/)
 {
     u16 source = m_HDMASource & 0xFFF0;
     u16 destination = (m_HDMADestination & 0x1FF0) | 0x8000;
 
-    for (int i = 0; i < m_iHDMABytes; i++)
+    int bytes = m_iHDMABytes;
+    if (m_HDMADestination + bytes > 0x10000)
+        bytes = 0x10000 - m_HDMADestination;
+
+    for (int i = 0; i < bytes; i++)
     {
         u16 dmaSource = source + i;
         u16 dmaDestination = ((destination + i) & 0x1FFF) | 0x8000;
         WriteCGBLCDRAM(dmaDestination, ReadVRAMDMASource(dmaSource));
     }
 
-    m_HDMADestination = ((m_HDMADestination + m_iHDMABytes) & 0x1FFF) | 0x8000;
-    m_HDMASource += m_iHDMABytes;
+    m_HDMADestination += bytes;
+    m_HDMASource += bytes;
+    m_iHDMABytes -= bytes;
 
     for (int i = 0; i < 5; i++)
         m_HDMA[i] = 0xFF;
 
+    if (m_iHDMABytes > 0)
+        m_HDMA[4] = 0x80 | ((m_iHDMABytes / 16) - 1);
+
     int clock_cycles = 0;
 
     if (m_pProcessor->CGBSpeed())
-        clock_cycles = 2 + 16 * ((value & 0x7f) + 1);
+        clock_cycles = 2 + bytes;
     else
-        clock_cycles = 1 + 8 * ((value & 0x7f) + 1);
+        clock_cycles = 1 + bytes / 2;
 
     m_pProcessor->AddCycles(clock_cycles * (m_pProcessor->CGBSpeed() ? 2 : 4));
 }
@@ -607,17 +615,14 @@ void Memory::SetHDMARegister(int reg, u8 value)
         case 3:
         {
             // HDMA3
-            value &= 0x1F;
             m_HDMADestination = (value << 8) | (m_HDMADestination & 0xF0);
-            m_HDMADestination |= 0x8000;
             break;
         }
         case 4:
         {
             // HDMA4
             value &= 0xF0;
-            m_HDMADestination = (m_HDMADestination & 0x1F00) | value;
-            m_HDMADestination |= 0x8000;
+            m_HDMADestination = (m_HDMADestination & 0xFF00) | value;
             break;
         }
     }
