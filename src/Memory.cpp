@@ -355,15 +355,13 @@ void Memory::PerformDMA(u8 value)
     u16 address = value << 8;
     u16 source = address;
 
-    if (m_bCGB && address > 0xF100)
-        return;
-
     TraceLCDDMAEvent(TRACE_LCD_OAM_DMA_START, source, 0xFE00, 0x00A0);
 
     if (m_bCGB)
     {
         if (address >= 0xE000)
         {
+            // High source pages still trigger a transfer; the source bus reads FF.
             for (int i = 0; i < 0xA0; i++)
                 Load(0xFE00 + i, 0xFF);
         }
