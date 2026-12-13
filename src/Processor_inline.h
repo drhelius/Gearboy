@@ -909,10 +909,11 @@ INLINE u8 Processor::RunFor(u8 ticks)
                 }
                 else
                 {
-                    opcodeTable[opcode](this);
-
+                    // Consume the previous suppression before the handler can arm a new one.
                     if (halt_bug_active)
                         m_bSkipPCBug = false;
+
+                    opcodeTable[opcode](this);
 
                     if (m_bBranchTaken)
                     {
