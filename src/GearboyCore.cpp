@@ -2066,6 +2066,8 @@ void GearboyCore::Reset(bool bCGB, bool bGBA)
 
     m_pAudio->Reset(m_bCGB);
     m_pInput->Reset();
+    if (!m_pMemory->IsBootromEnabled())
+        m_pInput->Write(m_pMemory->Retrieve(0xFF00));
     m_pCartridge->UpdateCurrentRTC();
     m_iRTCUpdateCount = 0;
     m_master_clock_cycles = 0;
