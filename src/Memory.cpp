@@ -355,7 +355,7 @@ void Memory::PerformDMA(u8 value)
     u16 address = value << 8;
     u16 source = address;
 
-    if (address > 0xF100)
+    if (m_bCGB && address > 0xF100)
         return;
 
     TraceLCDDMAEvent(TRACE_LCD_OAM_DMA_START, source, 0xFE00, 0x00A0);
