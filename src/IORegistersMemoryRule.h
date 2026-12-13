@@ -284,24 +284,12 @@ inline u8 IORegistersMemoryRule::PerformRead(u16 address)
             return (m_bCGB ? (m_pMemory->Retrieve(0xFF4F) | 0xFE) : 0xFF);
         }
         case 0xFF51:
-        {
-            // HDMA1
-            return (m_bCGB ? m_pMemory->GetHDMARegister(1) : m_pMemory->Retrieve(address));
-        }
         case 0xFF52:
-        {
-            // HDMA2
-            return (m_bCGB ? m_pMemory->GetHDMARegister(2) : m_pMemory->Retrieve(address));
-        }
         case 0xFF53:
-        {
-            // HDMA3
-            return (m_bCGB ? m_pMemory->GetHDMARegister(3) : m_pMemory->Retrieve(address));
-        }
         case 0xFF54:
         {
-            // HDMA4
-            return (m_bCGB ? m_pMemory->GetHDMARegister(4) : m_pMemory->Retrieve(address));
+            // HDMA1-4 are write-only.
+            return 0xFF;
         }
         case 0xFF55:
         {
