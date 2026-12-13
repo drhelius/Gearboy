@@ -107,6 +107,7 @@ public:
 private:
     void LoadBootroom(const char* szFilePath, bool gbc);
     NO_INLINE void CheckMemoryHooks(u16 address, bool write);
+    u8 ReadVRAMDMASource(u16 address);
     bool IsHDMASourceInvalid() const;
     int OAMDMABus(u16 address) const;
     bool OAMDMAConflicts(u16 address) const;

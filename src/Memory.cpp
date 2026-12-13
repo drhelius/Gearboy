@@ -519,7 +519,7 @@ unsigned int Memory::PerformHDMA()
     u16 destination = (m_HDMADestination & 0x1FF0) | 0x8000;
 
     for (int i = 0; i < 0x10; i++)
-        WriteCGBLCDRAM(destination + i, Read(source + i));
+        WriteCGBLCDRAM(destination + i, ReadVRAMDMASource(source + i));
 
     m_HDMADestination += 0x10;
     if (m_HDMADestination == 0xA000)
@@ -556,7 +556,7 @@ void Memory::PerformGDMA(u8 value)
     {
         u16 dmaSource = source + i;
         u16 dmaDestination = ((destination + i) & 0x1FFF) | 0x8000;
-        WriteCGBLCDRAM(dmaDestination, Read(dmaSource));
+        WriteCGBLCDRAM(dmaDestination, ReadVRAMDMASource(dmaSource));
     }
 
     m_HDMADestination = ((m_HDMADestination + m_iHDMABytes) & 0x1FFF) | 0x8000;
@@ -573,6 +573,12 @@ void Memory::PerformGDMA(u8 value)
         clock_cycles = 1 + 8 * ((value & 0x7f) + 1);
 
     m_pProcessor->AddCycles(clock_cycles * (m_pProcessor->CGBSpeed() ? 2 : 4));
+}
+
+u8 Memory::ReadVRAMDMASource(u16 address)
+{
+    // VRAM DMA cannot read OAM, I/O or HRAM through the CPU bus.
+    return address >= 0xFE00 ? 0xFF : Read(address);
 }
 
 bool Memory::IsHDMASourceInvalid() const
