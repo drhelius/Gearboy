@@ -368,6 +368,8 @@ int Memory::OAMDMABus(u16 address) const
         return -1;
     if (address >= 0x8000 && address < 0xA000)
         return 1; // VRAM bus
+    if (m_bCGB && address >= 0xC000)
+        return 2; // CGB separate WRAM bus
     return 0; // cartridge / DMG external bus
 }
 
@@ -375,16 +377,23 @@ bool Memory::OAMDMAConflicts(u16 address) const
 {
     if (address >= 0xFE00)
         return false;
+    // Invalid CGB source pages provide FF rather than a WRAM transfer.
+    if (m_bCGB && m_OAMDMASource >= 0xE000)
+        return false;
     int source_bus = m_OAMDMASource >= 0xE000 ? 0 : OAMDMABus(m_OAMDMASource);
     return OAMDMABus(address) == source_bus;
 }
 
 u8 Memory::ReadOAMDMASource(u16 address)
 {
-    if (address >= 0xE000)
+    if (m_bCGB && address >= 0xE000)
+        return 0xFF;
+    if (!m_bCGB && address >= 0xE000)
         address &= 0xDFFF;
     if (address >= 0x8000 && address < 0xA000)
-        return Retrieve(address);
+        return m_bCGB ? ReadCGBLCDRAM(address, false) : Retrieve(address);
+    if (m_bCGB && address >= 0xC000 && address < 0xE000)
+        return ReadCGBWRAM(address);
     m_bOAMDMAReading = true;
     u8 result = Read(address);
     m_bOAMDMAReading = false;
@@ -393,46 +402,17 @@ u8 Memory::ReadOAMDMASource(u16 address)
 
 void Memory::PerformDMA(u8 value)
 {
-    // Keep CGB transfer behavior unchanged until its separate buses and timing
-    // are modeled together.
-    if (m_bCGB)
-    {
-        u16 address = value << 8;
-        TraceLCDDMAEvent(TRACE_LCD_OAM_DMA_START, address, 0xFE00, 0x00A0);
-        if (address >= 0xE000)
-        {
-            // High source pages still trigger a transfer; the source bus reads FF.
-            for (int i = 0; i < 0xA0; i++)
-                Load(0xFE00 + i, 0xFF);
-        }
-        else if (address >= 0x8000 && address < 0xA000)
-        {
-            for (int i = 0; i < 0xA0; i++)
-                Load(0xFE00 + i, ReadCGBLCDRAM(address + i, false));
-        }
-        else if (address >= 0xD000 && address < 0xE000)
-        {
-            for (int i = 0; i < 0xA0; i++)
-                Load(0xFE00 + i, ReadCGBWRAM(address + i));
-        }
-        else
-        {
-            for (int i = 0; i < 0xA0; i++)
-                Load(0xFE00 + i, Read(address + i));
-        }
-        TraceLCDDMAEvent(TRACE_LCD_OAM_DMA_END, address, 0xFE00, 0x00A0);
-        return;
-    }
     // A restart request does not stop the previous transfer immediately.
     m_OAMDMAPendingSource = value << 8;
-    m_iOAMDMADelay = 2;
+    // Account for the CGB write step in the existing CPU/DMA scheduler.
+    m_iOAMDMADelay = m_bCGB ? 1 : 2;
 }
 
 void Memory::TickOAMDMA(unsigned int clocks)
 {
     if (!OAMDMAActive() && !m_iOAMDMADelay)
         return;
-    const unsigned int cycle = 4;
+    const unsigned int cycle = m_pProcessor->CGBSpeed() ? 2 : 4;
     unsigned int remaining = m_iOAMDMAClocks + clocks;
     while (remaining >= cycle)
     {
@@ -698,7 +678,7 @@ void Memory::LoadState(std::istream& stream, unsigned int version)
         stream.read(reinterpret_cast<char*> (&m_iOAMDMADelay), sizeof(m_iOAMDMADelay));
         stream.read(reinterpret_cast<char*> (&m_iOAMDMAClocks), sizeof(m_iOAMDMAClocks));
         stream.read(reinterpret_cast<char*> (&m_OAMDMAData), sizeof(m_OAMDMAData));
-        if (m_bCGB || m_iOAMDMAIndex > 0xA0 || m_iOAMDMADelay > 2 || m_iOAMDMAClocks >= 4 ||
+        if (m_iOAMDMAIndex > 0xA0 || m_iOAMDMADelay > 2 || m_iOAMDMAClocks >= 4 ||
             (m_OAMDMASource & 0xFF) || (m_OAMDMAPendingSource & 0xFF))
             ResetOAMDMA();
     }
