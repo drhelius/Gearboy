@@ -110,7 +110,7 @@ void gui_action_reload_rom(void)
     }
 
     if (rom_path[0] != '\0')
-        gui_load_rom(rom_path);
+        gui_load_rom(rom_path, NULL, gui_RomLoadReload);
 }
 
 void gui_action_pause(void)

@@ -33,6 +33,13 @@
     #define EXTERN extern
 #endif
 
+enum gui_RomLoadMode
+{
+    gui_RomLoadNormal,
+    gui_RomLoadReload,
+    gui_RomLoadNoAutoState
+};
+
 enum gui_ShortCutEvent
 {
     gui_ShortcutOpenROM = 0,
@@ -130,7 +137,7 @@ EXTERN void gui_apply_settings(void);
 EXTERN void gui_destroy(void);
 EXTERN void gui_render(void);
 EXTERN void gui_shortcut(gui_ShortCutEvent event);
-EXTERN bool gui_load_rom(const char* path, const char* symbol_path = NULL);
+EXTERN bool gui_load_rom(const char* path, const char* symbol_path = NULL, gui_RomLoadMode mode = gui_RomLoadNormal);
 EXTERN bool gui_is_rom_loading(void);
 EXTERN bool gui_finish_loading_rom(void);
 EXTERN void gui_load_state_after_media(int slot, const char* path);

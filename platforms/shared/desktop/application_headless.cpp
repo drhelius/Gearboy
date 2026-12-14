@@ -92,7 +92,7 @@ int application_headless_init(const ApplicationParams& params)
         Log("Rom file argument: %s", params.rom_file);
         if (symbol_file_argument)
             Log("Symbol file argument: %s", params.symbol_file);
-        gui_load_rom(params.rom_file, params.symbol_file);
+        gui_load_rom(params.rom_file, params.symbol_file, gui_RomLoadNoAutoState);
     }
 
     if (!rom_file_argument && symbol_file_argument)

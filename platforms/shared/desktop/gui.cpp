@@ -47,6 +47,9 @@
 static bool error_window_active = false;
 static char error_message[4096] = "";
 static bool loading_rom_active = false;
+static gui_RomLoadMode rom_load_mode = gui_RomLoadNoAutoState;
+static u64 rom_start_frame = 0;
+static bool waiting_for_bootrom = false;
 static int pending_state_slot = 0;
 static std::string pending_state_path;
 static char loading_rom_path[4096] = "";
@@ -58,6 +61,7 @@ static void show_error_window(void);
 static void show_loading_popup(void);
 static void select_save_slot(int slot);
 static bool finish_loading_rom(void);
+static void save_auto_state(void);
 static void load_pending_state(void);
 static void update_window_visibility_padding(void);
 static void set_style(void);
@@ -154,6 +158,7 @@ void gui_apply_settings(void)
 
 void gui_destroy(void)
 {
+    save_auto_state();
     gui_debug_auto_save_settings();
     gui_debug_destroy();
     ImPlot::DestroyContext();
@@ -162,6 +167,12 @@ void gui_destroy(void)
 
 void gui_render(void)
 {
+    if (waiting_for_bootrom && !emu_is_empty() && !emu_get_core()->GetMemory()->IsBootromRegistryEnabled())
+    {
+        waiting_for_bootrom = false;
+        load_pending_state();
+    }
+
     ImGui::NewFrame();
 
     update_window_visibility_padding();
@@ -314,10 +325,15 @@ void gui_shortcut(gui_ShortCutEvent event)
     }
 }
 
-bool gui_load_rom(const char* path, const char* symbol_path)
+bool gui_load_rom(const char* path, const char* symbol_path, gui_RomLoadMode mode)
 {
     if (loading_rom_active)
         return false;
+
+    save_auto_state();
+    rom_load_mode = config_debug.debug ? gui_RomLoadNoAutoState : mode;
+    rom_start_frame = emu_video_frame_counter;
+    waiting_for_bootrom = false;
 
     gui_debug_auto_save_settings();
     config_push_recent_media(path);
@@ -796,12 +812,29 @@ static bool finish_loading_rom(void)
     return true;
 }
 
+static void save_auto_state(void)
+{
+    if (!config_emulator.auto_save_state || rom_load_mode == gui_RomLoadNoAutoState ||
+        emu_video_frame_counter == rom_start_frame || emu_is_empty() || emu_get_core()->GetMemory()->IsBootromRegistryEnabled())
+        return;
+
+    if (!emu_save_state_slot(0))
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GEARBOY_TITLE, "Unable to save auto state", application_sdl_window);
+}
+
 static void load_pending_state(void)
 {
     if (!pending_state_path.empty())
         gui_action_load_state(pending_state_path.c_str());
     else if (pending_state_slot > 0)
         gui_action_load_state_slot(pending_state_slot);
+    else if (config_emulator.auto_load_state && rom_load_mode == gui_RomLoadNormal && !emu_link_cable_is_active())
+    {
+        if (!emu_is_empty() && emu_get_core()->GetMemory()->IsBootromRegistryEnabled())
+            waiting_for_bootrom = true;
+        else if (emu_load_state_slot(0))
+            gui_notify(gui_NotificationSuccess, ICON_MD_RESTORE, "Auto state loaded");
+    }
 
     pending_state_slot = 0;
     pending_state_path.clear();

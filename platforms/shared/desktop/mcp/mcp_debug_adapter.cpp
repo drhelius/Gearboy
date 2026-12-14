@@ -1591,7 +1591,7 @@ json DebugAdapter::StartLoadMedia(const std::string& file_path)
         return result;
     }
 
-    if (!gui_load_rom(file_path.c_str()))
+    if (!gui_load_rom(file_path.c_str(), NULL, gui_RomLoadNoAutoState))
     {
         result["error"] = "Another media load is already in progress";
         Log("[MCP] LoadMedia failed: load already in progress");

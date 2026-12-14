@@ -678,35 +678,53 @@ static const char* get_configurated_dir(int option, const char* path)
 
 bool emu_save_state_slot(int index)
 {
-    if (!emu_is_empty())
-    {
-        const char* dir = get_configurated_dir(config_emulator.savestates_dir_option, config_emulator.savestates_path.c_str());
-        if (gearboy->SaveState(dir, index, true))
-        {
-            update_savestates_data();
-            return true;
-        }
-    }
+    if (emu_is_empty())
+        return false;
 
-    return false;
+    const char* dir = get_configurated_dir(config_emulator.savestates_dir_option, config_emulator.savestates_path.c_str());
+    bool saved = gearboy->SaveState(dir, index, true);
+    if (saved && index > 0)
+        update_savestates_data();
+    return saved;
 }
 
 bool emu_load_state_slot(int index)
 {
-    if (!emu_is_empty())
+    if (emu_is_empty())
+        return false;
+
+    const char* dir = get_configurated_dir(config_emulator.savestates_dir_option, config_emulator.savestates_path.c_str());
+    GB_SaveState_Header header = {};
+    if (index == 0 && !gearboy->GetSaveStateHeader(index, dir, &header))
+        return false;
+
+    emu_link_cable_stop();
+    if (!gearboy->LoadState(dir, index, false))
+        return false;
+
+    if (index == 0 && emu_is_paused() && gearboy->IsSGB())
     {
-        emu_link_cable_stop();
-        const char* dir = get_configurated_dir(config_emulator.savestates_dir_option, config_emulator.savestates_path.c_str());
-        if (gearboy->LoadState(dir, index, false))
+        gearboy->SetSGBBorder(config_emulator.sgb_border);
+        emu_render_current_frame();
+    }
+    else if (index == 0 && emu_is_paused() && header.screenshot_size > 0)
+    {
+        GB_RuntimeInfo runtime;
+        gearboy->GetRuntimeInfo(runtime);
+        if (header.screenshot_width == runtime.screen_width && header.screenshot_height == runtime.screen_height &&
+            header.screenshot_size == (u32)(runtime.screen_width * runtime.screen_height * 3))
         {
-            emu_debug_state_restored();
-            events_sync_input();
-            rewind_reset();
-            return true;
+            GB_SaveState_Screenshot screenshot = {};
+            screenshot.data = reinterpret_cast<u8*>(emu_frame_buffer);
+            screenshot.size = header.screenshot_size;
+            gearboy->GetSaveStateScreenshot(index, dir, &screenshot);
         }
     }
 
-    return false;
+    emu_debug_state_restored();
+    events_sync_input();
+    rewind_reset();
+    return true;
 }
 
 bool emu_save_state_file(const char* file_path)
