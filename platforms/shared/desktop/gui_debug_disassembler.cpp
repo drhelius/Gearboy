@@ -1078,6 +1078,9 @@ static void add_symbol(const char* line)
     u16 bank_value = 0;
     if (parse_hex_string(bank_str.c_str(), bank_str.length(), &bank_value))
     {
+        if (bank_value >= 0x100)
+            return;
+
         u16 address_value = 0;
         if (parse_hex_string(addr_str.c_str(), addr_str.length(), &address_value))
         {
