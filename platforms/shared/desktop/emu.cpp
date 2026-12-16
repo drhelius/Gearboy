@@ -90,6 +90,7 @@ static int dmg_palette_override = -1;
 
 static void save_ram(void);
 static void load_ram(void);
+static void reset_mcp_audio(void);
 static void reset_buffers(void);
 static void set_debug_start_state(void);
 static void generate_24bit_buffer(GB_Color* dest, u16* src, int size);
@@ -414,6 +415,9 @@ void emu_update(void)
         gearboy->GetRuntimeInfo(rt_info);
         generate_24bit_buffer(emu_frame_buffer, frame_buffer_565, rt_info.screen_width * rt_info.screen_height);
 
+        if (emu_mcp_is_running())
+            mcp_manager->GetAudio().Push(audio_buffer, sampleCount, emu_frame_counter, frame_completed);
+
         if (video_recorder_is_recording())
         {
             video_recorder_add_audio(audio_buffer, sampleCount);
@@ -658,6 +662,8 @@ void emu_load_ram(const char* file_path, bool force_dmg, Cartridge::CartridgeTyp
 {
     if (!emu_is_empty())
     {
+        reset_mcp_audio();
+
         emu_link_cable_stop();
         gui_debug_trace_logger_reset("media_change");
         save_ram();
@@ -849,6 +855,8 @@ void emu_video_no_sprite_limit(bool enabled)
 
 void emu_debug_state_restored(void)
 {
+    reset_mcp_audio();
+
     emu_get_core()->GetProcessor()->ResetDebuggerExecutionState();
     emu_debug_command = Debug_Command_None;
     emu_debug_step_frames_pending = 0;
@@ -1572,8 +1580,16 @@ static void link_cable_sync_callback(u64 cycle, u32 promise_cycles, void* user_d
         manager->Synchronize(cycle, promise_cycles);
 }
 
+static void reset_mcp_audio(void)
+{
+    if (emu_mcp_is_running())
+        mcp_manager->GetAudio().Reset();
+}
+
 static void reset_buffers(void)
 {
+    reset_mcp_audio();
+
     for (int i = 0; i < SGB_SCREEN_WIDTH * SGB_SCREEN_HEIGHT; i++)
     {
         emu_frame_buffer[i].red = 0;
