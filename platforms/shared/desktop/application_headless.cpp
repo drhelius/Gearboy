@@ -53,13 +53,11 @@ int application_headless_init(const ApplicationParams& params)
         return 1;
     }
 
-    if (!emu_init())
+    if (!emu_init(false))
     {
         Error("Failed to initialize emulator");
         return 2;
     }
-
-    emu_audio_volume(0.0f);
 
     if (!config_emulator.dmg_bootrom_path.empty())
     {

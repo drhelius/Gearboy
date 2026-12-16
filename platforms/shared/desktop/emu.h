@@ -65,7 +65,7 @@ EXTERN float emu_audio_ratio;
 EXTERN bool emu_debug_disable_breakpoints;
 EXTERN bool emu_debug_irq_breakpoints;
 
-EXTERN bool emu_init(void);
+EXTERN bool emu_init(bool host_audio = true);
 EXTERN void emu_destroy(void);
 EXTERN void emu_update(void);
 EXTERN void emu_load_rom_async(const char* file_path, bool force_dmg, Cartridge::CartridgeTypes mbc, bool force_gba);

@@ -54,6 +54,7 @@ static GB_Color sunset_palette[4] = {{0xF1,0xE7,0xDA},{0xCC,0xA3,0x73},{0xA7,0x5
 static GearboyCore* gearboy;
 static u16* frame_buffer_565;
 static s16* audio_buffer;
+static bool host_audio_enabled;
 static McpManager* mcp_manager;
 static LinkCableManager* link_cable_manager;
 static bool link_cable_applied;
@@ -109,7 +110,7 @@ static void link_cable_start_callback(u64 request_cycle, u64 first_shift_cycle, 
 static bool link_cable_poll_callback(u64 current_cycle, GB_LinkCableTransfer* transfer, void* user_data);
 static void link_cable_sync_callback(u64 cycle, u32 promise_cycles, void* user_data);
 
-bool emu_init(void)
+bool emu_init(bool host_audio)
 {
     frame_buffer_565 = new u16[SGB_SCREEN_WIDTH * SGB_SCREEN_HEIGHT];
     emu_frame_buffer = new GB_Color[SGB_SCREEN_WIDTH * SGB_SCREEN_HEIGHT];
@@ -125,7 +126,10 @@ bool emu_init(void)
         link_cable_start_callback, link_cable_poll_callback,
         link_cable_sync_callback, link_cable_manager);
 
-    sound_queue_init();
+    host_audio_enabled = host_audio;
+    if (host_audio_enabled)
+        sound_queue_init();
+
     audio_buffer = new s16[AUDIO_BUFFER_SIZE];
     for (int i = 0; i < AUDIO_BUFFER_SIZE; i++)
         audio_buffer[i] = 0;
@@ -571,6 +575,9 @@ void emu_audio_reset(void)
 
 void emu_audio_restart(void)
 {
+    if (!host_audio_enabled)
+        return;
+
     sound_queue_stop();
     sound_queue_start(GB_AUDIO_SAMPLE_RATE, 2, GB_AUDIO_QUEUE_SIZE, config_audio.buffer_count);
 }
