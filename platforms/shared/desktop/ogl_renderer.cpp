@@ -75,7 +75,9 @@ static float color_matrix[9];
 static float color_offset[3];
 static float color_gamma = 1.0f;
 
-static void init_ogl_gui(void);
+static bool ogl_gui_initialized = false;
+
+static bool init_ogl_gui(void);
 static void init_ogl_emu(void);
 static void init_ogl_debug(void);
 static void init_ogl_savestates(void);
@@ -130,15 +132,26 @@ bool ogl_renderer_init(void)
     glDisable(GL_FRAMEBUFFER_SRGB);
 
     if (!init_shaders())
+    {
+        ogl_renderer_destroy();
         return false;
+    }
 
-    init_ogl_gui();
+    ogl_gui_initialized = init_ogl_gui();
+    if (!ogl_gui_initialized)
+    {
+        ogl_renderer_destroy();
+        return false;
+    }
 
     init_ogl_emu();
     init_color_pass();
 
     if (!ogl_shader_chain_init("internal shader-chain framebuffer"))
+    {
+        ogl_renderer_destroy();
         return false;
+    }
 
     load_configured_shader_preset();
 
@@ -187,7 +200,11 @@ void ogl_renderer_destroy(void)
     recording_buffer_size = 0;
     shader_output_valid = false;
 
-    ImGui_ImplOpenGL3_Shutdown();
+    if (ogl_gui_initialized)
+    {
+        ImGui_ImplOpenGL3_Shutdown();
+        ogl_gui_initialized = false;
+    }
 }
 
 void ogl_renderer_begin_render(void)
@@ -371,12 +388,12 @@ void ogl_renderer_save_shader_parameter_config(void)
     }
 }
 
-static void init_ogl_gui(void)
+static bool init_ogl_gui(void)
 {
 #if defined(__APPLE__)
-    ImGui_ImplOpenGL3_Init("#version 150");
+    return ImGui_ImplOpenGL3_Init("#version 150");
 #else
-    ImGui_ImplOpenGL3_Init("#version 130");
+    return ImGui_ImplOpenGL3_Init("#version 130");
 #endif
 }
 
