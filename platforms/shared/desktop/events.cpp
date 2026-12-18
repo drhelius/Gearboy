@@ -35,7 +35,6 @@ static unsigned rewind_held = 0;
 static bool keyboard_captured = false;
 static bool captured_keys[SDL_SCANCODE_COUNT] = {};
 static bool ps2_pressed[SDL_SCANCODE_COUNT] = {};
-static unsigned ps2_reserved = 0;
 static bool input_updated = false;
 static Uint16 input_last_state[GEARBOY_MAX_GAMEPADS] = { };
 
@@ -131,13 +130,9 @@ static void ps2_key_event(SDL_Scancode scancode, bool down)
 
     u8 sequence[k_ps2_max_sequence];
     unsigned size = ps2_key_sequence(key, down, sequence);
-    unsigned release_size = ps2_release_size(key);
-    unsigned reserved = down ? ps2_reserved + release_size : ps2_reserved - release_size;
-
-    if (size && !emu_queue_ps2_scan_codes(sequence, size, reserved))
+    if (size && !emu_queue_ps2_scan_codes(sequence, size, key, down))
         return;
 
-    ps2_reserved = reserved;
     ps2_pressed[scancode] = down;
 }
 
@@ -172,7 +167,6 @@ void events_set_keyboard_capture(bool capture)
 void events_reset_ps2_keys(void)
 {
     memset(ps2_pressed, 0, sizeof(ps2_pressed));
-    ps2_reserved = 0;
     events_set_keyboard_capture(false);
 }
 
@@ -430,9 +424,47 @@ void events_emu(void)
     }
 }
 
+static void sync_ps2_keys(void)
+{
+    if (!emu_ps2_keyboard_is_enabled())
+        return;
+
+    bool pressed[SDL_SCANCODE_COUNT];
+    memcpy(pressed, ps2_pressed, sizeof(pressed));
+    memset(ps2_pressed, 0, sizeof(ps2_pressed));
+
+    for (int i = PS2Keyboard::k_max_held_keys - 1; i >= 0; i--)
+    {
+        u16 key = emu_get_core()->GetPS2KeyboardHeldKey(i);
+        if (!key)
+            continue;
+
+        int scancode = 0;
+        while (scancode < SDL_SCANCODE_COUNT &&
+            (!pressed[scancode] || ps2_map_key((SDL_Scancode)scancode) != key))
+            scancode++;
+
+        if (scancode < SDL_SCANCODE_COUNT)
+            ps2_pressed[scancode] = true;
+        else
+        {
+            u8 sequence[k_ps2_max_sequence];
+            unsigned size = ps2_key_sequence(key, false, sequence);
+            emu_queue_ps2_scan_codes(sequence, size, key, false);
+        }
+    }
+
+    for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
+    {
+        if (pressed[i] && !ps2_pressed[i] && i != SDL_SCANCODE_PAUSE)
+            ps2_key_event((SDL_Scancode)i, true);
+    }
+}
+
 void events_sync_input(void)
 {
     SDL_PumpEvents();
+    sync_ps2_keys();
 
     static const Uint16 all_keys = Left_Key | Right_Key | Up_Key | Down_Key | A_Key | B_Key | Start_Key | Select_Key;
 

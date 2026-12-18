@@ -155,7 +155,8 @@ public:
     GB_BarcodeBoyResult ScanBarcode(const char* barcode);
     void SetPS2KeyboardMode(GB_PS2KeyboardMode mode);
     bool IsPS2KeyboardEnabled() const;
-    bool QueuePS2KeyboardScanCodes(const u8* codes, unsigned count, unsigned reserve = 0);
+    bool QueuePS2KeyboardScanCodes(const u8* codes, unsigned count, u16 key = 0, bool down = false);
+    u16 GetPS2KeyboardHeldKey(unsigned index) const;
 
 private:
     enum SerialDevice

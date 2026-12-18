@@ -41,10 +41,15 @@ private:
 
 public:
     static const int k_state_size = k_queue_size + sizeof(u16) + sizeof(u64);
+    static const int k_max_held_keys = (k_queue_size - 1) / sizeof(u16);
+    static const u16 k_print_screen = 0xE07C;
+    static const u16 k_pause = 0xE114;
 
     PS2Keyboard();
     void Reset();
-    bool QueueScanCodes(const u8* codes, unsigned count, unsigned reserve);
+    static unsigned ReleaseSize(u16 key);
+    bool QueueScanCodes(const u8* codes, unsigned count, u16 key, bool down);
+    u16 GetHeldKey(unsigned index) const;
     void SaveState(std::ostream& stream) const;
     bool LoadState(std::istream& stream, u64 cycle);
     static void StateCallback(u64 cycle, u8 sb, u8 sc, GB_SerialEvent event, void* user_data);
@@ -52,6 +57,7 @@ public:
 
 private:
     unsigned QueueSize() const;
+    int FindHeldKey(u16 key) const;
     void StartFrame(u64 cycle);
     void ShiftFrame();
 
@@ -59,6 +65,9 @@ private:
     u8 m_Queue[k_queue_size];
     u8 m_iQueueHead;
     u8 m_iQueueTail;
+    u16 m_HeldKeys[k_max_held_keys];
+    unsigned m_iHeldCount;
+    unsigned m_iReserved;
     u16 m_iFrame;
     u64 m_iNextClock;
 };

@@ -1518,9 +1518,9 @@ bool emu_ps2_keyboard_is_enabled(void)
     return gearboy && !emu_is_empty() && gearboy->IsPS2KeyboardEnabled();
 }
 
-bool emu_queue_ps2_scan_codes(const u8* codes, unsigned count, unsigned reserve)
+bool emu_queue_ps2_scan_codes(const u8* codes, unsigned count, u16 key, bool down)
 {
-    return emu_ps2_keyboard_is_enabled() && gearboy->QueuePS2KeyboardScanCodes(codes, count, reserve);
+    return emu_ps2_keyboard_is_enabled() && gearboy->QueuePS2KeyboardScanCodes(codes, count, key, down);
 }
 
 bool emu_link_cable_connect(int session)

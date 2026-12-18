@@ -33,6 +33,8 @@ void PS2Keyboard::Reset()
 {
     m_iQueueHead = 0;
     m_iQueueTail = 0;
+    m_iHeldCount = 0;
+    m_iReserved = 0;
     m_iFrame = 0;
     m_iNextClock = 0;
     memset(m_Queue, 0, sizeof(m_Queue));
@@ -43,11 +45,62 @@ unsigned PS2Keyboard::QueueSize() const
     return (m_iQueueTail + k_queue_size - m_iQueueHead) % k_queue_size;
 }
 
-bool PS2Keyboard::QueueScanCodes(const u8* codes, unsigned count, unsigned reserve)
+u16 PS2Keyboard::GetHeldKey(unsigned index) const
+{
+    return index < m_iHeldCount ? m_HeldKeys[index] : 0;
+}
+
+int PS2Keyboard::FindHeldKey(u16 key) const
+{
+    for (unsigned i = 0; i < m_iHeldCount; i++)
+    {
+        if (m_HeldKeys[i] == key)
+            return (int)i;
+    }
+
+    return -1;
+}
+
+unsigned PS2Keyboard::ReleaseSize(u16 key)
+{
+    if (!key || key == k_pause)
+        return 0;
+
+    if (key == k_print_screen)
+        return 6;
+
+    return key > 0xFF ? 3 : 2;
+}
+
+bool PS2Keyboard::QueueScanCodes(const u8* codes, unsigned count, u16 key, bool down)
 {
     unsigned available = k_queue_size - 1 - QueueSize();
 
-    if (!codes || !count || count > available || reserve > available - count)
+    if (!codes || !count || count > available)
+        return false;
+
+    unsigned release_size = ReleaseSize(key);
+    if (release_size)
+    {
+        int index = FindHeldKey(key);
+        if (down)
+        {
+            if (index >= 0 || m_iHeldCount >= k_max_held_keys || m_iReserved + release_size > available - count)
+                return false;
+
+            m_HeldKeys[m_iHeldCount++] = key;
+            m_iReserved += release_size;
+        }
+        else
+        {
+            if (index < 0 || count != release_size)
+                return false;
+
+            m_HeldKeys[index] = m_HeldKeys[--m_iHeldCount];
+            m_iReserved -= release_size;
+        }
+    }
+    else if (m_iReserved > available - count)
         return false;
 
     for (unsigned i = 0; i < count; i++)
@@ -123,6 +176,9 @@ void PS2Keyboard::SaveState(std::ostream& stream) const
     for (int i = 0; i < state[0]; i++)
         state[i + 1] = m_Queue[(m_iQueueHead + i) % k_queue_size];
 
+    for (unsigned i = 0; i < m_iHeldCount; i++)
+        write_u16_le(state + k_queue_size - 2 * (i + 1), m_HeldKeys[i]);
+
     write_u16_le(state + k_queue_size, m_iFrame);
     write_u32_le(state + k_queue_size + 2, (u32)m_iNextClock);
     write_u32_le(state + k_queue_size + 6, (u32)(m_iNextClock >> 32));
@@ -152,6 +208,34 @@ bool PS2Keyboard::LoadState(std::istream& stream, u64 cycle)
     if (frame && next_clock < k_bit_cycles)
         return false;
 
+    u16 held_keys[k_max_held_keys];
+    unsigned held_count = 0;
+    unsigned reserved = 0;
+    for (int offset = k_queue_size - 2; offset > state[0]; offset -= 2)
+    {
+        u16 key = read_u16_le(state + offset);
+        if (!key)
+            break;
+
+        if (key > 0x83 && (key < 0xE001 || key > k_print_screen))
+            return false;
+
+        for (unsigned i = 0; i < held_count; i++)
+        {
+            if (held_keys[i] == key)
+                return false;
+        }
+
+        held_keys[held_count++] = key;
+        reserved += ReleaseSize(key);
+    }
+
+    if (state[0] + reserved >= k_queue_size)
+        return false;
+
+    m_iHeldCount = held_count;
+    m_iReserved = reserved;
+    memcpy(m_HeldKeys, held_keys, held_count * sizeof(u16));
     m_iQueueHead = 0;
     m_iQueueTail = state[0];
     memcpy(m_Queue, state + 1, m_iQueueTail);

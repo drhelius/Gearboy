@@ -484,12 +484,17 @@ bool GearboyCore::IsPS2KeyboardEnabled() const
     return m_pPS2Keyboard != NULL;
 }
 
-bool GearboyCore::QueuePS2KeyboardScanCodes(const u8* codes, unsigned count, unsigned reserve)
+bool GearboyCore::QueuePS2KeyboardScanCodes(const u8* codes, unsigned count, u16 key, bool down)
 {
     if (!m_pPS2Keyboard || !m_pCartridge->IsLoadedROM())
         return false;
 
-    return m_pPS2Keyboard->QueueScanCodes(codes, count, reserve);
+    return m_pPS2Keyboard->QueueScanCodes(codes, count, key, down);
+}
+
+u16 GearboyCore::GetPS2KeyboardHeldKey(unsigned index) const
+{
+    return m_pPS2Keyboard ? m_pPS2Keyboard->GetHeldKey(index) : 0;
 }
 
 GearboyCore::SerialDevice GearboyCore::GetSerialDevice() const

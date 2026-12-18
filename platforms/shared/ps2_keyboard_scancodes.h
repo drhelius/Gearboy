@@ -21,7 +21,7 @@
 #ifndef PS2_KEYBOARD_SCANCODES_H
 #define PS2_KEYBOARD_SCANCODES_H
 
-#include "../../src/definitions.h"
+#include "../../src/PS2Keyboard.h"
 #include <cstring>
 
 enum PS2_ScanCode
@@ -72,8 +72,8 @@ enum PS2_ScanCode
     PS2_SCANCODE_RGUI = 0xE027,
     PS2_SCANCODE_APPLICATION = 0xE02F,
     PS2_SCANCODE_NONUSBACKSLASH = 0x61,
-    PS2_SCANCODE_PRINTSCREEN = 0xE07C,
-    PS2_SCANCODE_PAUSE = 0xE114
+    PS2_SCANCODE_PRINTSCREEN = PS2Keyboard::k_print_screen,
+    PS2_SCANCODE_PAUSE = PS2Keyboard::k_pause
 };
 
 static const u8 k_ps2_letters[] =
@@ -101,16 +101,6 @@ static const u8 k_ps2_pause[] = { 0xE1, 0x14, 0x77, 0xE1, 0xF0, 0x14, 0xF0, 0x77
 static const u8 k_ps2_print_down[] = { 0xE0, 0x12, 0xE0, 0x7C };
 static const u8 k_ps2_print_up[] = { 0xE0, 0xF0, 0x7C, 0xE0, 0xF0, 0x12 };
 static const unsigned k_ps2_max_sequence = sizeof(k_ps2_pause);
-
-static inline unsigned ps2_release_size(u16 key)
-{
-    if (key == PS2_SCANCODE_PAUSE)
-        return 0;
-    if (key == PS2_SCANCODE_PRINTSCREEN)
-        return sizeof(k_ps2_print_up);
-
-    return key > 0xFF ? 3 : 2;
-}
 
 static inline unsigned ps2_key_sequence(u16 key, bool down, u8* sequence)
 {

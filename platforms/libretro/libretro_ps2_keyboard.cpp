@@ -63,7 +63,7 @@ static void RETRO_CALLCONV ps2_keyboard_event(bool down, unsigned keycode,
 
     u8 sequence[k_ps2_max_sequence];
     unsigned size = ps2_key_sequence(key, down, sequence);
-    unsigned release_size = ps2_release_size(key);
+    unsigned release_size = PS2Keyboard::ReleaseSize(key);
     unsigned reserve = down ? keyboard.reserved + release_size : keyboard.reserved - release_size;
 
     if (keyboard.count + size + reserve > k_queue_size)
@@ -196,6 +196,17 @@ bool libretro_ps2_keyboard_load_state(const void* data, size_t size)
             return false;
 
         libretro_ps2_keyboard_reset();
+        for (int i = PS2Keyboard::k_max_held_keys - 1; i >= 0; i--)
+        {
+            u16 key = ps2_keyboard_core->GetPS2KeyboardHeldKey(i);
+            if (!key)
+                continue;
+
+            u8 sequence[k_ps2_max_sequence];
+            unsigned count = ps2_key_sequence(key, false, sequence);
+            ps2_keyboard_core->QueuePS2KeyboardScanCodes(sequence, count, key, false);
+        }
+
         return true;
     }
 
@@ -227,7 +238,7 @@ bool libretro_ps2_keyboard_load_state(const void* data, size_t size)
             return false;
 
         restored.pressed[i] = true;
-        restored.reserved += ps2_release_size(key);
+        restored.reserved += PS2Keyboard::ReleaseSize(key);
     }
 
     if (restored.count + restored.reserved > k_queue_size)

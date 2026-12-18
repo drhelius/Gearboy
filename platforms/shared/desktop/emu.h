@@ -154,7 +154,7 @@ EXTERN void emu_set_barcode_boy_mode(int mode);
 EXTERN GB_BarcodeBoyResult emu_scan_barcode(const char* barcode);
 EXTERN void emu_set_ps2_keyboard_mode(int mode);
 EXTERN bool emu_ps2_keyboard_is_enabled(void);
-EXTERN bool emu_queue_ps2_scan_codes(const u8* codes, unsigned count, unsigned reserve);
+EXTERN bool emu_queue_ps2_scan_codes(const u8* codes, unsigned count, u16 key, bool down);
 EXTERN bool emu_link_cable_connect(int session);
 EXTERN void emu_link_cable_stop(void);
 EXTERN void emu_link_cable_pump(void);
