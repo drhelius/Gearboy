@@ -95,8 +95,9 @@ struct retro_core_option_v2_definition option_defs_us[] = {
         "gearboy_ps2_keyboard",
         "PS/2 Keyboard Mode (restart)",
         NULL,
-        "Auto attaches the PS/2 keyboard to games recognized by ROM header. Enabled supports other ROMs. "
-        "In RetroArch, enable Game Focus to send keys to the game without triggering frontend hotkeys.",
+        "Auto detects LSDj and ROMs with PS/2 keyboard support in the XT header. Enabled forces attachment. "
+        "Game Link reserves the serial port. In RetroArch, use Game Focus to type without triggering hotkeys "
+        "or keyboard bindings for the RetroPad.",
         NULL,
         "input",
         {

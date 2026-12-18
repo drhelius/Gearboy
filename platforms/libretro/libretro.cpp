@@ -1335,8 +1335,26 @@ static bool load_game(const struct retro_game_info* info, const struct retro_gam
         }
     }
 
-    barcode_enabled = libretro_barcode_load(instance_count == 1 ? instances[0].core : NULL);
-    ps2_keyboard_enabled = libretro_ps2_keyboard_load(instance_count == 1 ? instances[0].core : NULL);
+    enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_RGB565;
+    if (!environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &fmt))
+    {
+        log_cb(RETRO_LOG_INFO, "RETRO_PIXEL_FORMAT_RGB565 is not supported.\n");
+        retro_unload_game();
+        return false;
+    }
+
+    GearboyCore* single_core = instance_count == 1 ? instances[0].core : NULL;
+    if (single_core && single_core->IsPS2KeyboardEnabled())
+    {
+        ps2_keyboard_enabled = libretro_ps2_keyboard_load(single_core);
+        if (!ps2_keyboard_enabled)
+        {
+            log_cb(RETRO_LOG_WARN, "Frontend does not support PS/2 keyboard input.\n");
+            single_core->SetPS2KeyboardMode(GB_PS2KeyboardMode_Disabled);
+        }
+    }
+
+    barcode_enabled = libretro_barcode_load(single_core);
 
     struct retro_input_descriptor desc[] = {
         { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,   "Left" },
@@ -1376,15 +1394,6 @@ static bool load_game(const struct retro_game_info* info, const struct retro_gam
     };
 
     environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, desc);
-
-    enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_RGB565;
-    
-    if (!environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &fmt))
-    {
-        log_cb(RETRO_LOG_INFO, "RETRO_PIXEL_FORMAT_RGB565 is not supported.\n");
-        retro_unload_game();
-        return false;
-    }
 
     snprintf(retro_game_path, sizeof(retro_game_path), "%s", info->path ? info->path : "");
 

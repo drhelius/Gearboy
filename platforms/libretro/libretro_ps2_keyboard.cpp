@@ -40,8 +40,6 @@ static void RETRO_CALLCONV ps2_keyboard_event(bool down, unsigned keycode,
 void libretro_ps2_keyboard_init(retro_environment_t environment_callback)
 {
     environ_cb = environment_callback;
-    struct retro_keyboard_callback ps2_keyboard_callback = { ps2_keyboard_event };
-    environ_cb(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &ps2_keyboard_callback);
 }
 
 void libretro_ps2_keyboard_check_variables()
@@ -63,14 +61,24 @@ GB_PS2KeyboardMode libretro_ps2_keyboard_get_mode()
 
 bool libretro_ps2_keyboard_load(GearboyCore* core)
 {
+    struct retro_keyboard_callback callback = { ps2_keyboard_event };
+    if (!environ_cb(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &callback))
+        return false;
+
     ps2_keyboard_core = core;
     ps2_keyboard.Reset();
-    return core && core->IsPS2KeyboardEnabled();
+    return true;
 }
 
 void libretro_ps2_keyboard_unload()
 {
-    ps2_keyboard_core = NULL;
+    if (ps2_keyboard_core)
+    {
+        ps2_keyboard_core = NULL;
+        struct retro_keyboard_callback callback = { NULL };
+        environ_cb(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &callback);
+    }
+
     ps2_keyboard.Reset();
 }
 
