@@ -726,7 +726,10 @@ static void run_emulator(void)
     emu_update();
 
     if (display_should_run_catch_up_frame())
+    {
+        ogl_renderer_flush_recording();
         emu_update();
+    }
 
     events_reset_input();
 

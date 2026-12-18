@@ -1325,6 +1325,7 @@ void emu_stop_video_recording(void)
 {
     if (video_recorder_is_recording())
     {
+        ogl_renderer_flush_recording();
         video_recorder_stop();
         Log("Video recording stopped");
     }

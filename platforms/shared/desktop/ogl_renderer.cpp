@@ -163,6 +163,8 @@ bool ogl_renderer_init(void)
 
 void ogl_renderer_destroy(void)
 {
+    ogl_renderer_flush_recording();
+
     glDeleteTextures(1, &ogl_renderer_emu_texture);
     ogl_shader_chain_destroy();
 
@@ -212,18 +214,8 @@ void ogl_renderer_begin_render(void)
     ImGui_ImplOpenGL3_NewFrame();
 }
 
-void ogl_renderer_render(bool new_frame)
+static void render_frame(bool new_frame)
 {
-    update_current_runtime();
-    apply_shader_source_palette();
-
-    if (config_debug.debug)
-    {
-        update_debug_textures();
-    }
-
-    update_savestates_texture();
-
     update_color_controls();
 
     bool use_internal_shader_chain = should_use_internal_shader_chain();
@@ -244,6 +236,31 @@ void ogl_renderer_render(bool new_frame)
     }
 
     record_video_frame(shader_rendered, color_rendered);
+}
+
+void ogl_renderer_flush_recording(void)
+{
+    if (!emu_video_recording_frame_pending)
+        return;
+
+    update_current_runtime();
+    apply_shader_source_palette();
+    render_frame(true);
+}
+
+void ogl_renderer_render(bool new_frame)
+{
+    update_current_runtime();
+    apply_shader_source_palette();
+
+    if (config_debug.debug)
+    {
+        update_debug_textures();
+    }
+
+    update_savestates_texture();
+
+    render_frame(new_frame);
 
     ImVec4 clear_color = ImVec4(config_video.background_color[config_emulator.theme][0], config_video.background_color[config_emulator.theme][1], config_video.background_color[config_emulator.theme][2], 1.00f);
 
