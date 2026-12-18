@@ -20,6 +20,8 @@
 
 #include "PS2Keyboard.h"
 #include <cstring>
+#include <istream>
+#include <ostream>
 
 PS2Keyboard::PS2Keyboard()
 {
@@ -92,5 +94,52 @@ bool PS2Keyboard::PollCallback(u64 cycle, GB_LinkCableTransfer* transfer, void* 
     transfer->request_cycle = keyboard->m_next_clock - k_bit_cycles;
     transfer->bit_cycles = k_bit_cycles;
     keyboard->ShiftFrame();
+    return true;
+}
+
+void PS2Keyboard::SaveState(std::ostream& stream) const
+{
+    u8 state[k_state_size] = {};
+    state[0] = (m_queue_tail + k_queue_size - m_queue_head) % k_queue_size;
+
+    for (int i = 0; i < state[0]; i++)
+        state[i + 1] = m_queue[(m_queue_head + i) % k_queue_size];
+
+    state[k_queue_size] = (u8)m_frame;
+    state[k_queue_size + 1] = (u8)(m_frame >> 8);
+
+    for (int i = 0; i < 8; i++)
+        state[k_queue_size + 2 + i] = (u8)(m_next_clock >> (i * 8));
+
+    stream.write((const char*)state, sizeof(state));
+}
+
+bool PS2Keyboard::LoadState(std::istream& stream, u64 cycle)
+{
+    u8 state[k_state_size] = {};
+    stream.read((char*)state, sizeof(state));
+
+    if (!stream.good() || state[0] >= k_queue_size)
+        return false;
+
+    u16 frame = state[k_queue_size] | (state[k_queue_size + 1] << 8);
+    if (frame > 0x7FF || (frame & 0x401) == 0x401)
+        return false;
+
+    u64 next_clock = 0;
+    for (int i = 0; i < 8; i++)
+        next_clock |= (u64)state[k_queue_size + 2 + i] << (i * 8);
+
+    if (next_clock > cycle && next_clock - cycle > (frame ? k_bit_cycles : k_interframe_cycles))
+        return false;
+
+    if (frame && next_clock < k_bit_cycles)
+        return false;
+
+    m_queue_head = 0;
+    m_queue_tail = state[0];
+    memcpy(m_queue, state + 1, m_queue_tail);
+    m_frame = frame;
+    m_next_clock = next_clock;
     return true;
 }

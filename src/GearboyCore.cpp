@@ -61,6 +61,13 @@
 #include "common.h"
 #include "memory_stream.h"
 
+enum SerialDevice
+{
+    SerialDevice_None = 0,
+    SerialDevice_BarcodeBoy = 1,
+    SerialDevice_PS2Keyboard = 2
+};
+
 GearboyCore::GearboyCore()
 {
     InitPointer(m_pMemory);
@@ -1043,8 +1050,13 @@ bool GearboyCore::SaveState(std::ostream& stream, size_t& size, bool screenshot)
         u8 sgb_marker = m_bSGB ? 1 : 0;
         stream.write(reinterpret_cast<const char*>(&sgb_marker), sizeof(sgb_marker));
 
-        u8 barcode_marker = m_pBarcodeBoy ? 1 : 0;
-        stream.write((const char*)&barcode_marker, sizeof(barcode_marker));
+        u8 serial_device = SerialDevice_None;
+        if (m_pBarcodeBoy)
+            serial_device = SerialDevice_BarcodeBoy;
+        else if (m_pPS2Keyboard)
+            serial_device = SerialDevice_PS2Keyboard;
+
+        stream.write((const char*)&serial_device, sizeof(serial_device));
 
         u32 rom_crc = m_pCartridge->GetCRC();
         stream.write(reinterpret_cast<const char*>(&rom_crc), sizeof(rom_crc));
@@ -1060,8 +1072,12 @@ bool GearboyCore::SaveState(std::ostream& stream, size_t& size, bool screenshot)
             m_pSGB->SaveState(stream);
 
         if (m_pBarcodeBoy)
-        {
             m_pBarcodeBoy->SaveState(stream);
+        else if (m_pPS2Keyboard)
+            m_pPS2Keyboard->SaveState(stream);
+
+        if (serial_device != SerialDevice_None)
+        {
             stream.write((const char*)&m_link_cable_cycles, sizeof(m_link_cable_cycles));
             m_pProcessor->SaveSerialState(stream);
         }
@@ -1222,8 +1238,8 @@ bool GearboyCore::LoadState(std::istream& stream)
 
     GB_SaveState_Header_Libretro header = {};
     bool is_desktop_savestate = false;
-    bool state_has_barcode = false;
-    size_t barcode_state_offset = 0;
+    u8 serial_device = SerialDevice_None;
+    size_t device_state_offset = 0;
 
     // Try desktop header first (larger, contains all info)
     GB_SaveState_Header desktop_header;
@@ -1359,13 +1375,17 @@ bool GearboyCore::LoadState(std::istream& stream)
 
     if (header.version >= 105)
     {
-        u8 barcode_marker = 0;
-        stream.read((char*)&barcode_marker, sizeof(barcode_marker));
-
-        if (!stream.good() || barcode_marker > 1)
+        stream.read((char*)&serial_device, sizeof(serial_device));
+        if (!stream.good() || serial_device > SerialDevice_PS2Keyboard ||
+            (serial_device == SerialDevice_PS2Keyboard && header.version < 118))
             return false;
 
-        state_has_barcode = barcode_marker != 0;
+        if ((serial_device == SerialDevice_BarcodeBoy && !m_pBarcodeBoy) ||
+            (serial_device == SerialDevice_PS2Keyboard && !m_pPS2Keyboard))
+        {
+            Log("Save state requires a matching serial device");
+            return false;
+        }
     }
 
     if (header.version >= 116)
@@ -1380,7 +1400,8 @@ bool GearboyCore::LoadState(std::istream& stream)
         }
     }
 
-    if (state_has_barcode)
+    u64 link_cycle = 0;
+    if (serial_device != SerialDevice_None)
     {
         streampos core_state_offset = stream.tellg();
         size_t trailer_size = is_desktop_savestate ? sizeof(desktop_header) : sizeof(header);
@@ -1393,27 +1414,32 @@ bool GearboyCore::LoadState(std::istream& stream)
             trailer_size += desktop_header.screenshot_size;
         }
 
-        const size_t barcode_state_size = BarcodeBoy::k_state_size + sizeof(m_link_cable_cycles) +
-            Processor::k_serial_state_size;
+        size_t device_size = m_pBarcodeBoy ? BarcodeBoy::k_state_size : PS2Keyboard::k_state_size;
+        size_t serial_size = device_size + sizeof(m_link_cable_cycles) + Processor::k_serial_state_size;
 
-        if (!m_pBarcodeBoy || size < trailer_size + barcode_state_size)
-        {
-            Log("Barcode Boy state requires an attached reader and complete peripheral data");
-            return false;
-        }
-
-        barcode_state_offset = size - trailer_size - barcode_state_size;
-        stream.seekg(barcode_state_offset, ios::beg);
-
-        BarcodeBoy barcode_boy;
-
-        if (!barcode_boy.LoadState(stream))
+        if (size - trailer_size < serial_size + (size_t)core_state_offset)
             return false;
 
-        stream.seekg(sizeof(m_link_cable_cycles), ios::cur);
+        device_state_offset = size - trailer_size - serial_size;
+        stream.seekg(device_state_offset + device_size, ios::beg);
 
+        stream.read((char*)&link_cycle, sizeof(link_cycle));
         if (!m_pProcessor->LoadSerialState(stream, false))
             return false;
+
+        stream.seekg(device_state_offset, ios::beg);
+        if (m_pBarcodeBoy)
+        {
+            BarcodeBoy barcode_boy;
+            if (!barcode_boy.LoadState(stream))
+                return false;
+        }
+        else
+        {
+            PS2Keyboard keyboard;
+            if (!keyboard.LoadState(stream, link_cycle))
+                return false;
+        }
 
         stream.seekg(core_state_offset);
     }
@@ -1432,20 +1458,29 @@ bool GearboyCore::LoadState(std::istream& stream)
         m_pInput->SetCurrentPlayer(m_pSGB->GetCurrentPlayer());
     }
 
-    if (state_has_barcode)
+    if (serial_device != SerialDevice_None)
     {
-        if ((size_t)stream.tellg() != barcode_state_offset || !m_pBarcodeBoy->LoadState(stream))
+        if ((size_t)stream.tellg() != device_state_offset)
             return false;
 
-        stream.read((char*)&m_link_cable_cycles, sizeof(m_link_cable_cycles));
+        if (m_pBarcodeBoy && !m_pBarcodeBoy->LoadState(stream))
+            return false;
 
+        if (m_pPS2Keyboard && !m_pPS2Keyboard->LoadState(stream, link_cycle))
+            return false;
+
+        stream.seekg(sizeof(link_cycle), ios::cur);
         if (!m_pProcessor->LoadSerialState(stream))
             return false;
+
+        m_link_cable_cycles = link_cycle;
     }
     else if (m_pBarcodeBoy)
         m_pBarcodeBoy->Reset();
+    else if (m_pPS2Keyboard)
+        m_pPS2Keyboard->Reset();
 
-    if (m_pBarcodeBoy)
+    if (m_pBarcodeBoy || m_pPS2Keyboard)
         ApplySerialDevice(false);
 
     return true;
@@ -1555,10 +1590,12 @@ bool GearboyCore::LoadStateLegacy(std::istream& stream, size_t size)
     m_pMemory->RefreshDirectROMPages();
 
     if (m_pBarcodeBoy)
-    {
         m_pBarcodeBoy->Reset();
+    else if (m_pPS2Keyboard)
+        m_pPS2Keyboard->Reset();
+
+    if (m_pBarcodeBoy || m_pPS2Keyboard)
         ApplySerialDevice(false);
-    }
 
     return true;
 }

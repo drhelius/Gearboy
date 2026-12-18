@@ -1705,15 +1705,25 @@ bool Processor::LoadSerialState(std::istream& stream, bool apply_state)
     if (state_values[0] > 127 || state_values[1] > 8 || state_values[2] > 512 || state_values[8] > 512)
         return false;
 
-    if ((state_values[0] & 1) && (state_values[1] == 0 || state_values[8] == 0 || (state_values[0] & 2)))
+    bool active = (state_values[0] & (1 << 0)) != 0;
+    bool waiting_external = (state_values[0] & (1 << 1)) != 0;
+    bool internal_clock = (state_values[0] & (1 << 2)) != 0;
+
+    if ((active || waiting_external) && state_values[1] == 0)
+        return false;
+
+    if (waiting_external && (active || internal_clock))
+        return false;
+
+    if (active && (state_values[8] == 0 || (m_bSerialSingleBit && !internal_clock)))
         return false;
 
     if (!apply_state)
         return true;
 
-    m_bSerialTransferActive = (state_values[0] & (1 << 0)) != 0;
-    m_bSerialWaitingExternal = (state_values[0] & (1 << 1)) != 0;
-    m_bSerialInternalClock = (state_values[0] & (1 << 2)) != 0;
+    m_bSerialTransferActive = active;
+    m_bSerialWaitingExternal = waiting_external;
+    m_bSerialInternalClock = internal_clock;
     m_bSerialControlWritePending = (state_values[0] & (1 << 3)) != 0;
     m_bSerialDataWritePending = (state_values[0] & (1 << 4)) != 0;
     m_bSerialRestorePending = (state_values[0] & (1 << 5)) != 0;
