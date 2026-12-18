@@ -82,12 +82,73 @@ void libretro_ps2_keyboard_reset()
 void libretro_ps2_keyboard_update_input()
 {
     if (ps2_keyboard_core && ps2_keyboard_core->IsPS2KeyboardEnabled())
-    {
-        while (ps2_keyboard.Pending() && ps2_keyboard_core->QueuePS2KeyboardScanCode(ps2_keyboard.Front()))
-            ps2_keyboard.Pop();
-    }
+        ps2_keyboard.UpdateInput(ps2_keyboard_core);
     else
         ps2_keyboard.Reset();
+}
+
+size_t libretro_ps2_keyboard_get_state_size()
+{
+    size_t size = 0;
+    if (!ps2_keyboard_core->SaveState(NULL, size))
+        return 0;
+
+    return size + LibretroPS2Keyboard::k_state_size;
+}
+
+bool libretro_ps2_keyboard_save_state(void* data, size_t size)
+{
+    if (!data || size <= LibretroPS2Keyboard::k_state_size)
+        return false;
+
+    u8* state = (u8*)data;
+    size_t capacity = size - LibretroPS2Keyboard::k_state_size;
+    size_t core_size = capacity;
+    if (!ps2_keyboard_core->SaveState(state + LibretroPS2Keyboard::k_state_size, core_size))
+        return false;
+
+    memcpy(state, "GBK1", 4);
+    for (int i = 0; i < 4; i++)
+        state[4 + i] = (u8)(core_size >> (i * 8));
+
+    ps2_keyboard.SaveState(state + 8);
+    if (core_size < capacity)
+        memset(state + LibretroPS2Keyboard::k_state_size + core_size, 0, capacity - core_size);
+
+    return true;
+}
+
+bool libretro_ps2_keyboard_load_state(const void* data, size_t size)
+{
+    if (!data || size < 4)
+        return false;
+
+    const u8* state = (const u8*)data;
+    if (memcmp(state, "GBK1", 4) != 0)
+    {
+        if (!ps2_keyboard_core->LoadState(state, size))
+            return false;
+
+        ps2_keyboard.Reset();
+        return true;
+    }
+
+    if (size <= LibretroPS2Keyboard::k_state_size)
+        return false;
+
+    u32 core_size = 0;
+    for (int i = 0; i < 4; i++)
+        core_size |= (u32)state[4 + i] << (i * 8);
+
+    LibretroPS2Keyboard keyboard;
+    if (core_size > size - LibretroPS2Keyboard::k_state_size || !keyboard.LoadState(state + 8))
+        return false;
+
+    if (!ps2_keyboard_core->LoadState(state + LibretroPS2Keyboard::k_state_size, core_size))
+        return false;
+
+    ps2_keyboard = keyboard;
+    return true;
 }
 
 static uint8_t map_key(unsigned scancode)
@@ -235,7 +296,58 @@ static bool is_extended(unsigned scancode)
 void LibretroPS2Keyboard::Reset()
 {
     memset(pressed, 0, sizeof(pressed));
-    bytes.clear();
+    memset(bytes, 0, sizeof(bytes));
+    count = 0;
+}
+
+bool LibretroPS2Keyboard::Queue(const u8* sequence, unsigned size)
+{
+    if (size > k_queue_size - count)
+        return false;
+
+    memcpy(bytes + count, sequence, size);
+    count += size;
+    return true;
+}
+
+void LibretroPS2Keyboard::UpdateInput(GearboyCore* core)
+{
+    unsigned sent = 0;
+    while (sent < count && core->QueuePS2KeyboardScanCode(bytes[sent]))
+        sent++;
+
+    if (sent)
+    {
+        count -= sent;
+        memmove(bytes, bytes + sent, count);
+    }
+}
+
+void LibretroPS2Keyboard::SaveState(u8* state) const
+{
+    static_assert(RETROK_LAST <= k_key_bytes * 8, "Keyboard state is too small");
+    memset(state, 0, 1 + k_key_bytes + k_queue_size);
+    state[0] = (u8)count;
+    for (int i = 0; i < RETROK_LAST; i++)
+    {
+        if (pressed[i])
+            state[1 + i / 8] |= 1 << (i % 8);
+    }
+
+    memcpy(state + 1 + k_key_bytes, bytes, count);
+}
+
+bool LibretroPS2Keyboard::LoadState(const u8* state)
+{
+    if (state[0] > k_queue_size)
+        return false;
+
+    count = state[0];
+    for (int i = 0; i < RETROK_LAST; i++)
+        pressed[i] = (state[1 + i / 8] & (1 << (i % 8))) != 0;
+
+    memcpy(bytes, state + 1 + k_key_bytes, count);
+    return true;
 }
 
 void LibretroPS2Keyboard::KeyEvent(bool down, unsigned keycode)
@@ -246,7 +358,6 @@ void LibretroPS2Keyboard::KeyEvent(bool down, unsigned keycode)
     // Print Screen and Pause have special Set 2 sequences.
     if (keycode == RETROK_PRINT || keycode == RETROK_PAUSE)
     {
-        pressed[keycode] = down;
         static const uint8_t print_down[] = { PS2_SCANCODE_EXTENDED, PS2_SCANCODE_LSHIFT, PS2_SCANCODE_EXTENDED, PS2_SCANCODE_PRINTSCREEN };
         static const uint8_t print_up[] = { PS2_SCANCODE_EXTENDED, PS2_SCANCODE_BREAK, PS2_SCANCODE_PRINTSCREEN, PS2_SCANCODE_EXTENDED, PS2_SCANCODE_BREAK, PS2_SCANCODE_LSHIFT };
         static const uint8_t pause[] = { PS2_SCANCODE_PAUSE_PREFIX, PS2_SCANCODE_LCTRL, PS2_SCANCODE_NUMLOCK, PS2_SCANCODE_PAUSE_PREFIX, PS2_SCANCODE_BREAK, PS2_SCANCODE_LCTRL, PS2_SCANCODE_BREAK, PS2_SCANCODE_NUMLOCK };
@@ -254,10 +365,13 @@ void LibretroPS2Keyboard::KeyEvent(bool down, unsigned keycode)
         {
             const uint8_t* sequence = down ? print_down : print_up;
             const unsigned size = down ? sizeof(print_down) : sizeof(print_up);
-            bytes.insert(bytes.end(), sequence, sequence + size);
+            if (!Queue(sequence, size))
+                return;
         }
-        else if (down)
-            bytes.insert(bytes.end(), pause, pause + sizeof(pause));
+        else if (down && !Queue(pause, sizeof(pause)))
+            return;
+
+        pressed[keycode] = down;
         return;
     }
 
@@ -265,10 +379,14 @@ void LibretroPS2Keyboard::KeyEvent(bool down, unsigned keycode)
     if (!code)
         return;
 
-    pressed[keycode] = down;
+    u8 sequence[3];
+    unsigned size = 0;
     if (is_extended(keycode))
-        bytes.push_back(PS2_SCANCODE_EXTENDED);
+        sequence[size++] = PS2_SCANCODE_EXTENDED;
     if (!down)
-        bytes.push_back(PS2_SCANCODE_BREAK);
-    bytes.push_back(code);
+        sequence[size++] = PS2_SCANCODE_BREAK;
+    sequence[size++] = code;
+
+    if (Queue(sequence, size))
+        pressed[keycode] = down;
 }

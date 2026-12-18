@@ -1516,6 +1516,9 @@ size_t retro_serialize_size(void)
     if (barcode_enabled)
         return libretro_barcode_get_state_size();
 
+    if (ps2_keyboard_enabled)
+        return libretro_ps2_keyboard_get_state_size();
+
     size_t size = 0;
     instances[0].core->SaveState(NULL, size);
     return size;
@@ -1529,6 +1532,9 @@ bool retro_serialize(void *data, size_t size)
     if (barcode_enabled)
         return libretro_barcode_save_state(data, size);
 
+    if (ps2_keyboard_enabled)
+        return libretro_ps2_keyboard_save_state(data, size);
+
     return link_cable ? link_cable->SaveState(data, size) : instances[0].core->SaveState(reinterpret_cast<u8*>(data), size);
 }
 
@@ -1539,6 +1545,9 @@ bool retro_unserialize(const void *data, size_t size)
 
     if (barcode_enabled)
         return libretro_barcode_load_state(data, size);
+
+    if (ps2_keyboard_enabled)
+        return libretro_ps2_keyboard_load_state(data, size);
 
     return link_cable ? link_cable->LoadState(data, size) : instances[0].core->LoadState(reinterpret_cast<const u8*>(data), size);
 }

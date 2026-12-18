@@ -23,7 +23,6 @@
 
 #include "libretro.h"
 #include "../../src/PS2Keyboard.h"
-#include <deque>
 
 class GearboyCore;
 
@@ -34,21 +33,30 @@ bool libretro_ps2_keyboard_load(GearboyCore* core);
 void libretro_ps2_keyboard_unload();
 void libretro_ps2_keyboard_reset();
 void libretro_ps2_keyboard_update_input();
+size_t libretro_ps2_keyboard_get_state_size();
+bool libretro_ps2_keyboard_save_state(void* data, size_t size);
+bool libretro_ps2_keyboard_load_state(const void* data, size_t size);
 
-// Keep complete key sequences pending when the emulated serial queue is full.
 class LibretroPS2Keyboard
 {
 public:
+    static const int k_queue_size = 128;
+    static const int k_key_bytes = 64;
+    static const int k_state_size = 9 + k_key_bytes + k_queue_size;
+
     LibretroPS2Keyboard() { Reset(); }
     void Reset();
     void KeyEvent(bool down, unsigned keycode);
-    bool Pending() const { return !bytes.empty(); }
-    uint8_t Front() const { return bytes.front(); }
-    void Pop() { bytes.pop_front(); }
+    void UpdateInput(GearboyCore* core);
+    void SaveState(u8* state) const;
+    bool LoadState(const u8* state);
 
 private:
+    bool Queue(const u8* sequence, unsigned size);
+
     bool pressed[RETROK_LAST];
-    std::deque<uint8_t> bytes;
+    u8 bytes[k_queue_size];
+    unsigned count;
 };
 
 #endif /* LIBRETRO_PS2_KEYBOARD_H */
