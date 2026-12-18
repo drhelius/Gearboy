@@ -1,7 +1,7 @@
 /*
  * Gearboy - Nintendo Game Boy Emulator
  * Copyright (C) 2012  Ignacio Sanchez
- * Copyright (C) 2026  Nolan Baker
+ * Copyright (C) 2026  Nolan Baker (Q*Bert Reynolds)
 
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,6 +19,7 @@
  */
 
 #include "PS2Keyboard.h"
+#include "common.h"
 #include <cstring>
 #include <istream>
 #include <ostream>
@@ -30,32 +31,51 @@ PS2Keyboard::PS2Keyboard()
 
 void PS2Keyboard::Reset()
 {
-    m_queue_head = 0;
-    m_queue_tail = 0;
-    m_frame = 0;
-    m_next_clock = 0;
-    memset(m_queue, 0, sizeof(m_queue));
+    m_iQueueHead = 0;
+    m_iQueueTail = 0;
+    m_iFrame = 0;
+    m_iNextClock = 0;
+    memset(m_Queue, 0, sizeof(m_Queue));
+}
+
+unsigned PS2Keyboard::QueueSize() const
+{
+    return (m_iQueueTail + k_queue_size - m_iQueueHead) % k_queue_size;
 }
 
 bool PS2Keyboard::QueueScanCodes(const u8* codes, unsigned count, unsigned reserve)
 {
-    unsigned available = (m_queue_head + k_queue_size - m_queue_tail - 1) % k_queue_size;
+    unsigned available = k_queue_size - 1 - QueueSize();
+
     if (!codes || !count || count > available || reserve > available - count)
         return false;
 
     for (unsigned i = 0; i < count; i++)
     {
-        m_queue[m_queue_tail] = codes[i];
-        m_queue_tail = (m_queue_tail + 1) % k_queue_size;
+        m_Queue[m_iQueueTail] = codes[i];
+        m_iQueueTail = (m_iQueueTail + 1) % k_queue_size;
     }
 
     return true;
 }
 
+void PS2Keyboard::StartFrame(u64 cycle)
+{
+    u8 scan_code = m_Queue[m_iQueueHead];
+    m_iQueueHead = (m_iQueueHead + 1) % k_queue_size;
+
+    u8 parity = 1;
+    for (int bit = 0; bit < 8; bit++)
+        parity ^= (scan_code >> bit) & 1;
+
+    m_iFrame = k_stop_bit | (parity << 9) | (scan_code << 1);
+    m_iNextClock = cycle + k_bit_cycles;
+}
+
 void PS2Keyboard::ShiftFrame()
 {
-    m_frame >>= 1;
-    m_next_clock += m_frame ? k_bit_cycles : k_interframe_cycles;
+    m_iFrame >>= 1;
+    m_iNextClock += m_iFrame ? k_bit_cycles : k_interframe_cycles;
 }
 
 void PS2Keyboard::StateCallback(u64 cycle, u8 sb, u8 sc, GB_SerialEvent event, void* user_data)
@@ -65,55 +85,47 @@ void PS2Keyboard::StateCallback(u64 cycle, u8 sb, u8 sc, GB_SerialEvent event, v
     if (event != GB_SerialEvent_ControlWrite || (sc & 0x81) != 0x80)
         return;
 
-    PS2Keyboard* keyboard = (PS2Keyboard*)user_data;
-    while (keyboard->m_frame && keyboard->m_next_clock < cycle)
-        keyboard->ShiftFrame();
+    PS2Keyboard* pKeyboard = (PS2Keyboard*)user_data;
+
+    while (pKeyboard->m_iFrame && pKeyboard->m_iNextClock < cycle)
+        pKeyboard->ShiftFrame();
 }
 
 bool PS2Keyboard::PollCallback(u64 cycle, GB_LinkCableTransfer* transfer, void* user_data)
 {
-    PS2Keyboard* keyboard = (PS2Keyboard*)user_data;
-    if (cycle < keyboard->m_next_clock)
+    PS2Keyboard* pKeyboard = (PS2Keyboard*)user_data;
+
+    if (cycle < pKeyboard->m_iNextClock)
         return false;
 
-    if (!keyboard->m_frame)
+    if (!pKeyboard->m_iFrame)
     {
-        if (keyboard->m_queue_head == keyboard->m_queue_tail)
-            return false;
+        if (pKeyboard->m_iQueueHead != pKeyboard->m_iQueueTail)
+            pKeyboard->StartFrame(cycle);
 
-        u8 scan_code = keyboard->m_queue[keyboard->m_queue_head];
-        keyboard->m_queue_head = (keyboard->m_queue_head + 1) % k_queue_size;
-
-        u8 parity = 1;
-        for (int bit = 0; bit < 8; bit++)
-            parity ^= (scan_code >> bit) & 1;
-
-        keyboard->m_frame = (1 << 10) | (parity << 9) | (scan_code << 1);
-        keyboard->m_next_clock = cycle + k_bit_cycles;
         return false;
     }
 
-    transfer->incoming_byte = keyboard->m_frame & 1;
-    transfer->first_shift_cycle = keyboard->m_next_clock;
-    transfer->request_cycle = keyboard->m_next_clock - k_bit_cycles;
+    transfer->incoming_byte = pKeyboard->m_iFrame & 1;
+    transfer->first_shift_cycle = pKeyboard->m_iNextClock;
+    transfer->request_cycle = pKeyboard->m_iNextClock - k_bit_cycles;
     transfer->bit_cycles = k_bit_cycles;
-    keyboard->ShiftFrame();
+
+    pKeyboard->ShiftFrame();
     return true;
 }
 
 void PS2Keyboard::SaveState(std::ostream& stream) const
 {
     u8 state[k_state_size] = {};
-    state[0] = (m_queue_tail + k_queue_size - m_queue_head) % k_queue_size;
+    state[0] = (u8)QueueSize();
 
     for (int i = 0; i < state[0]; i++)
-        state[i + 1] = m_queue[(m_queue_head + i) % k_queue_size];
+        state[i + 1] = m_Queue[(m_iQueueHead + i) % k_queue_size];
 
-    state[k_queue_size] = (u8)m_frame;
-    state[k_queue_size + 1] = (u8)(m_frame >> 8);
-
-    for (int i = 0; i < 8; i++)
-        state[k_queue_size + 2 + i] = (u8)(m_next_clock >> (i * 8));
+    write_u16_le(state + k_queue_size, m_iFrame);
+    write_u32_le(state + k_queue_size + 2, (u32)m_iNextClock);
+    write_u32_le(state + k_queue_size + 6, (u32)(m_iNextClock >> 32));
 
     stream.write((const char*)state, sizeof(state));
 }
@@ -126,13 +138,13 @@ bool PS2Keyboard::LoadState(std::istream& stream, u64 cycle)
     if (!stream.good() || state[0] >= k_queue_size)
         return false;
 
-    u16 frame = state[k_queue_size] | (state[k_queue_size + 1] << 8);
-    if (frame > 0x7FF || (frame & 0x401) == 0x401)
+    u16 frame = read_u16_le(state + k_queue_size);
+
+    if (frame >= (k_stop_bit << 1) || ((frame & k_stop_bit) && (frame & 1)))
         return false;
 
-    u64 next_clock = 0;
-    for (int i = 0; i < 8; i++)
-        next_clock |= (u64)state[k_queue_size + 2 + i] << (i * 8);
+    u64 next_clock = read_u32_le(state + k_queue_size + 2);
+    next_clock |= (u64)read_u32_le(state + k_queue_size + 6) << 32;
 
     if (next_clock > cycle && next_clock - cycle > (frame ? k_bit_cycles : k_interframe_cycles))
         return false;
@@ -140,10 +152,10 @@ bool PS2Keyboard::LoadState(std::istream& stream, u64 cycle)
     if (frame && next_clock < k_bit_cycles)
         return false;
 
-    m_queue_head = 0;
-    m_queue_tail = state[0];
-    memcpy(m_queue, state + 1, m_queue_tail);
-    m_frame = frame;
-    m_next_clock = next_clock;
+    m_iQueueHead = 0;
+    m_iQueueTail = state[0];
+    memcpy(m_Queue, state + 1, m_iQueueTail);
+    m_iFrame = frame;
+    m_iNextClock = next_clock;
     return true;
 }

@@ -61,13 +61,6 @@
 #include "common.h"
 #include "memory_stream.h"
 
-enum SerialDevice
-{
-    SerialDevice_None = 0,
-    SerialDevice_BarcodeBoy = 1,
-    SerialDevice_PS2Keyboard = 2
-};
-
 GearboyCore::GearboyCore()
 {
     InitPointer(m_pMemory);
@@ -436,7 +429,7 @@ void GearboyCore::SetLinkCableCallbacks(GB_LinkCableStateCallback state_callback
     m_LinkCableCallbacks.sync = sync_callback;
     m_LinkCableCallbacks.user_data = user_data;
 
-    if (!m_pBarcodeBoy && !m_pPS2Keyboard)
+    if (GetSerialDevice() == SerialDevice_None)
         m_pProcessor->SetLinkCableCallbacks(state_callback, start_callback, poll_callback, sync_callback, user_data);
 }
 
@@ -499,32 +492,52 @@ bool GearboyCore::QueuePS2KeyboardScanCodes(const u8* codes, unsigned count, uns
     return m_pPS2Keyboard->QueueScanCodes(codes, count, reserve);
 }
 
+GearboyCore::SerialDevice GearboyCore::GetSerialDevice() const
+{
+    if (m_pBarcodeBoy)
+        return SerialDevice_BarcodeBoy;
+
+    if (m_pPS2Keyboard)
+        return SerialDevice_PS2Keyboard;
+
+    return SerialDevice_None;
+}
+
+void GearboyCore::ResetSerialDevice()
+{
+    if (m_pBarcodeBoy)
+        m_pBarcodeBoy->Reset();
+    else if (m_pPS2Keyboard)
+        m_pPS2Keyboard->Reset();
+
+    ApplySerialDevice(m_pProcessor->IsLinkCableConnected());
+}
+
 void GearboyCore::ApplySerialDevice(bool link_connected)
 {
-    bool barcode_enabled = false;
-    bool keyboard_enabled = false;
+    SerialDevice device = SerialDevice_None;
 
     if (!link_connected && m_pCartridge->IsLoadedROM())
     {
         if (m_BarcodeBoyMode == GB_BarcodeBoyMode_Enabled)
-            barcode_enabled = true;
+            device = SerialDevice_BarcodeBoy;
         else if (m_PS2KeyboardMode == GB_PS2KeyboardMode_Enabled)
-            keyboard_enabled = true;
+            device = SerialDevice_PS2Keyboard;
         else if (m_BarcodeBoyMode == GB_BarcodeBoyMode_Auto && m_pCartridge->IsBarcodeBoySupported())
-            barcode_enabled = true;
+            device = SerialDevice_BarcodeBoy;
         else if (m_PS2KeyboardMode == GB_PS2KeyboardMode_Auto && m_pCartridge->IsPS2KeyboardSupported())
-            keyboard_enabled = true;
+            device = SerialDevice_PS2Keyboard;
     }
 
-    if (barcode_enabled != IsBarcodeBoyEnabled() || keyboard_enabled != IsPS2KeyboardEnabled())
+    if (device != GetSerialDevice())
     {
         m_pProcessor->ResetSerialDevice();
         SafeDelete(m_pBarcodeBoy);
         SafeDelete(m_pPS2Keyboard);
 
-        if (barcode_enabled)
+        if (device == SerialDevice_BarcodeBoy)
             m_pBarcodeBoy = new BarcodeBoy();
-        else if (keyboard_enabled)
+        else if (device == SerialDevice_PS2Keyboard)
             m_pPS2Keyboard = new PS2Keyboard();
     }
 
@@ -544,7 +557,7 @@ void GearboyCore::ApplySerialDevice(bool link_connected)
             m_LinkCableCallbacks.poll, m_LinkCableCallbacks.sync, m_LinkCableCallbacks.user_data);
     }
 
-    m_pProcessor->SetSerialConnected(link_connected || barcode_enabled || keyboard_enabled, link_connected,
+    m_pProcessor->SetSerialConnected(link_connected || device != SerialDevice_None, link_connected,
         m_link_cable_cycles);
 }
 
@@ -1050,12 +1063,7 @@ bool GearboyCore::SaveState(std::ostream& stream, size_t& size, bool screenshot)
         u8 sgb_marker = m_bSGB ? 1 : 0;
         stream.write(reinterpret_cast<const char*>(&sgb_marker), sizeof(sgb_marker));
 
-        u8 serial_device = SerialDevice_None;
-        if (m_pBarcodeBoy)
-            serial_device = SerialDevice_BarcodeBoy;
-        else if (m_pPS2Keyboard)
-            serial_device = SerialDevice_PS2Keyboard;
-
+        u8 serial_device = GetSerialDevice();
         stream.write((const char*)&serial_device, sizeof(serial_device));
 
         u32 rom_crc = m_pCartridge->GetCRC();
@@ -1380,8 +1388,7 @@ bool GearboyCore::LoadState(std::istream& stream)
             (serial_device == SerialDevice_PS2Keyboard && header.version < 118))
             return false;
 
-        if ((serial_device == SerialDevice_BarcodeBoy && !m_pBarcodeBoy) ||
-            (serial_device == SerialDevice_PS2Keyboard && !m_pPS2Keyboard))
+        if (serial_device != SerialDevice_None && serial_device != GetSerialDevice())
         {
             Log("Save state requires a matching serial device");
             return false;
@@ -1474,14 +1481,10 @@ bool GearboyCore::LoadState(std::istream& stream)
             return false;
 
         m_link_cable_cycles = link_cycle;
-    }
-    else if (m_pBarcodeBoy)
-        m_pBarcodeBoy->Reset();
-    else if (m_pPS2Keyboard)
-        m_pPS2Keyboard->Reset();
-
-    if (m_pBarcodeBoy || m_pPS2Keyboard)
         ApplySerialDevice(false);
+    }
+    else if (GetSerialDevice() != SerialDevice_None)
+        ResetSerialDevice();
 
     return true;
 }
@@ -1589,13 +1592,8 @@ bool GearboyCore::LoadStateLegacy(std::istream& stream, size_t size)
     m_pMemory->GetCurrentRule()->LoadState(stream, GB_SAVESTATE_LEGACY_VERSION);
     m_pMemory->RefreshDirectROMPages();
 
-    if (m_pBarcodeBoy)
-        m_pBarcodeBoy->Reset();
-    else if (m_pPS2Keyboard)
-        m_pPS2Keyboard->Reset();
-
-    if (m_pBarcodeBoy || m_pPS2Keyboard)
-        ApplySerialDevice(false);
+    if (GetSerialDevice() != SerialDevice_None)
+        ResetSerialDevice();
 
     return true;
 }
@@ -2191,12 +2189,7 @@ void GearboyCore::Reset(bool bCGB, bool bGBA)
         m_pSGB->StartNonSGBCartridge();
     m_pIORegistersMemoryRule->SetSGB(m_bSGB ? m_pSGB : NULL);
 
-    if (m_pBarcodeBoy)
-        m_pBarcodeBoy->Reset();
-    if (m_pPS2Keyboard)
-        m_pPS2Keyboard->Reset();
-
-    ApplySerialDevice(m_pProcessor->IsLinkCableConnected());
+    ResetSerialDevice();
 
     if (m_bSGB)
         Log("Reset: Super Game Boy mode enabled");

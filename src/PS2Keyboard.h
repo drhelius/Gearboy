@@ -1,7 +1,7 @@
 /*
  * Gearboy - Nintendo Game Boy Emulator
  * Copyright (C) 2012  Ignacio Sanchez
- * Copyright (C) 2026  Nolan Baker
+ * Copyright (C) 2026  Nolan Baker (Q*Bert Reynolds)
 
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -33,11 +33,14 @@ enum GB_PS2KeyboardMode
 
 class PS2Keyboard
 {
-public:
+private:
     static const int k_queue_size = 32;
-    static const int k_state_size = k_queue_size + 2 + 8;
+    static const u16 k_stop_bit = 1 << 10;
     static const u32 k_bit_cycles = GEARBOY_MASTER_CLOCK_RATE / 10000;
     static const u32 k_interframe_cycles = GEARBOY_MASTER_CLOCK_RATE / 1000;
+
+public:
+    static const int k_state_size = k_queue_size + sizeof(u16) + sizeof(u64);
 
     PS2Keyboard();
     void Reset();
@@ -48,13 +51,16 @@ public:
     static bool PollCallback(u64 cycle, GB_LinkCableTransfer* transfer, void* user_data);
 
 private:
+    unsigned QueueSize() const;
+    void StartFrame(u64 cycle);
     void ShiftFrame();
 
-    u8 m_queue[k_queue_size];
-    u8 m_queue_head;
-    u8 m_queue_tail;
-    u16 m_frame;
-    u64 m_next_clock;
+private:
+    u8 m_Queue[k_queue_size];
+    u8 m_iQueueHead;
+    u8 m_iQueueTail;
+    u16 m_iFrame;
+    u64 m_iNextClock;
 };
 
 #endif /* PS2_KEYBOARD_H */

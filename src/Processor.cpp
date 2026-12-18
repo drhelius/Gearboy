@@ -579,43 +579,46 @@ u32 Processor::GetFirstSerialShiftCycles(bool fast_cgb) const
     return first_shift_cycles >> m_iSpeedMultiplier;
 }
 
+void Processor::PollExternalSerialBits(u64 current_cycle)
+{
+    if (m_iSerialBit < 0 || m_iSerialBit > 7 || (m_pMemory->Retrieve(0xFF02) & 0x81) != 0x80)
+        return;
+
+    GB_LinkCableTransfer transfer = {};
+    while (m_bSerialWaitingExternal && m_link_cable_poll_callback(current_cycle, &transfer, m_link_cable_user_data))
+    {
+        m_iSerialNextShiftCycle = transfer.first_shift_cycle;
+
+        if (m_iSerialBit == 0)
+        {
+            m_iSerialIncomingByte = 0;
+            m_iSerialOutgoingByte = m_pMemory->Retrieve(0xFF01);
+            m_iSerialRequestCycle = transfer.request_cycle;
+            m_iSerialBitCycles = transfer.bit_cycles;
+            m_iSerialTransferId++;
+            TraceSerialEvent(TRACE_SERIAL_TRANSFER_START, transfer.first_shift_cycle);
+        }
+
+        m_iSerialIncomingByte |= (transfer.incoming_byte & 1) << (7 - m_iSerialBit);
+        ShiftSerialBit(transfer.first_shift_cycle);
+    }
+}
+
 void Processor::PollExternalSerialTransfer(u64 current_cycle)
 {
     if (!m_bSerialConnected || !m_link_cable_poll_callback || !m_bSerialWaitingExternal || m_bSerialTransferActive)
+        return;
+
+    if (m_bSerialSingleBit)
     {
+        PollExternalSerialBits(current_cycle);
         return;
     }
 
     GB_LinkCableTransfer transfer = {};
 
-    if (m_bSerialSingleBit)
-    {
-        if (m_iSerialBit < 0 || m_iSerialBit > 7 || (m_pMemory->Retrieve(0xFF02) & 0x81) != 0x80)
-            return;
-
-        while (m_bSerialWaitingExternal && m_link_cable_poll_callback(current_cycle, &transfer, m_link_cable_user_data))
-        {
-            m_iSerialNextShiftCycle = transfer.first_shift_cycle;
-            if (m_iSerialBit == 0)
-            {
-                m_iSerialIncomingByte = 0;
-                m_iSerialOutgoingByte = m_pMemory->Retrieve(0xFF01);
-                m_iSerialRequestCycle = transfer.request_cycle;
-                m_iSerialBitCycles = transfer.bit_cycles;
-                m_iSerialTransferId++;
-                TraceSerialEvent(TRACE_SERIAL_TRANSFER_START, transfer.first_shift_cycle);
-            }
-
-            m_iSerialIncomingByte |= (transfer.incoming_byte & 1) << (7 - m_iSerialBit);
-            ShiftSerialBit(transfer.first_shift_cycle);
-        }
-        return;
-    }
-
     if (!m_link_cable_poll_callback(current_cycle, &transfer, m_link_cable_user_data))
-    {
         return;
-    }
 
     u8 sc = m_pMemory->Retrieve(0xFF02);
     if ((sc & 0x81) != 0x80 || transfer.bit_cycles == 0)

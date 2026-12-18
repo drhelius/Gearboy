@@ -158,6 +158,13 @@ public:
     bool QueuePS2KeyboardScanCodes(const u8* codes, unsigned count, unsigned reserve = 0);
 
 private:
+    enum SerialDevice
+    {
+        SerialDevice_None = 0,
+        SerialDevice_BarcodeBoy = 1,
+        SerialDevice_PS2Keyboard = 2
+    };
+
     void RenderDMGFrame(u16* pFrameBuffer) const;
     void RenderDMGIndexFrame(u16* pFrameBuffer) const;
     void RenderSGBFrame(u16* pFrameBuffer);
@@ -166,6 +173,8 @@ private:
     void InitMemoryRules();
     bool AddMemoryRules(Cartridge::CartridgeTypes forceType = Cartridge::CartridgeNotSupported);
     void Reset(bool bCGB, bool bGBA);
+    SerialDevice GetSerialDevice() const;
+    void ResetSerialDevice();
     void ApplySerialDevice(bool link_connected);
     bool SaveState(std::ostream& stream, size_t& size, bool screenshot);
     bool LoadState(std::istream& stream);

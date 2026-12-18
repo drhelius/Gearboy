@@ -303,6 +303,7 @@ private:
     void StartInternalSerialTransfer(u64 current_cycle);
     u32 GetFirstSerialShiftCycles(bool fast_cgb) const;
     void PollExternalSerialTransfer(u64 current_cycle);
+    void PollExternalSerialBits(u64 current_cycle);
     void RestoreSerialTransfer(u64 current_cycle);
     void ShiftSerialBit(u64 edge_cycle);
     void PublishSerialState(u64 cycle, GB_SerialEvent event = GB_SerialEvent_State);
