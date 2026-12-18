@@ -30,6 +30,7 @@
 #define EVENTS_IMPORT
 #include "events.h"
 
+static unsigned rewind_held = 0;
 static bool input_updated = false;
 static Uint16 input_last_state[GEARBOY_MAX_GAMEPADS] = { };
 
@@ -215,6 +216,43 @@ static bool events_queue_ps2_key(const SDL_Event* event)
     return emu_queue_ps2_scan_code(scancode);
 }
 
+void events_set_shortcut(int controller, int hotkey, bool pressed)
+{
+    if (hotkey == config_HotkeyIndex_Rewind)
+    {
+        unsigned source = 1u << (controller + 1);
+        unsigned previous = rewind_held;
+        rewind_held = pressed ? previous | source : previous & ~source;
+
+        if (!previous && rewind_held)
+            gui_action_rewind_pressed();
+        else if (previous && !rewind_held)
+            gui_action_rewind_released();
+        return;
+    }
+
+    if (!pressed)
+        return;
+
+    for (int i = 0; i < GUI_HOTKEY_MAP_COUNT; i++)
+    {
+        if (gui_hotkey_map[i].config_index == hotkey)
+        {
+            gui_shortcut(gui_hotkey_map[i].shortcut);
+            return;
+        }
+    }
+}
+
+void events_release_rewind(void)
+{
+    if (rewind_held)
+    {
+        rewind_held = 0;
+        gui_action_rewind_released();
+    }
+}
+
 void events_shortcuts(const SDL_Event* event)
 {
     if (events_queue_ps2_key(event)) 
@@ -223,7 +261,7 @@ void events_shortcuts(const SDL_Event* event)
     if (event->type == SDL_EVENT_KEY_UP)
     {
         if (events_match_hotkey_scancode(event, config_hotkeys[config_HotkeyIndex_Rewind]))
-            gui_action_rewind_released();
+            events_set_shortcut(-1, config_HotkeyIndex_Rewind, false);
         return;
     }
 
@@ -232,7 +270,7 @@ void events_shortcuts(const SDL_Event* event)
 
     if (events_check_hotkey(event, config_hotkeys[config_HotkeyIndex_Rewind], false))
     {
-        gui_action_rewind_pressed();
+        events_set_shortcut(-1, config_HotkeyIndex_Rewind, true);
         return;
     }
 
@@ -257,19 +295,19 @@ void events_shortcuts(const SDL_Event* event)
     int key = event->key.scancode;
     SDL_Keymod mods = event->key.mod;
 
-    if (event->key.repeat == 0 && key == SDL_SCANCODE_A && (mods & SDL_KMOD_CTRL))
+    if (event->key.repeat == 0 && key == SDL_SCANCODE_A && (mods & CONFIG_PRIMARY_KMOD))
     {
         gui_shortcut(gui_ShortcutDebugSelectAll);
         return;
     }
 
-    if (event->key.repeat == 0 && key == SDL_SCANCODE_C && (mods & SDL_KMOD_CTRL))
+    if (event->key.repeat == 0 && key == SDL_SCANCODE_C && (mods & CONFIG_PRIMARY_KMOD))
     {
         gui_shortcut(gui_ShortcutDebugCopy);
         return;
     }
 
-    if (event->key.repeat == 0 && key == SDL_SCANCODE_V && (mods & SDL_KMOD_CTRL))
+    if (event->key.repeat == 0 && key == SDL_SCANCODE_V && (mods & CONFIG_PRIMARY_KMOD))
     {
         gui_shortcut(gui_ShortcutDebugPaste);
         return;
@@ -344,8 +382,6 @@ void events_emu(void)
 
         if (controller > 0)
             continue;
-
-        gamepad_check_shortcuts(controller);
 
         if (config_emulator.tilt_source == 2)
         {

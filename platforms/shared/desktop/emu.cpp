@@ -47,10 +47,14 @@ static GB_Color bw_palette[4] = {{0xFF,0xFF,0xFF},{0xAA,0xAA,0xAA},{0x55,0x55,0x
 static GB_Color autumn_palette[4] = {{0xFF,0xF6,0xD3},{0xF9,0xA8,0x75},{0xEB,0x6B,0x6F},{0x7C,0x3F,0x58}};
 static GB_Color soft_palette[4] = {{0xE0,0xE0,0xAA},{0xB0,0xB8,0x7C},{0x72,0x82,0x5B},{0x39,0x34,0x17}};
 static GB_Color slime_palette[4] = {{0xD4,0xEB,0xA5},{0x62,0xB8,0x7C},{0x27,0x76,0x5D},{0x1D,0x39,0x39}};
+static GB_Color frost_palette[4] = {{0xF5,0xDD,0xCD},{0x56,0xC2,0xC0},{0x6E,0x76,0x9C},{0x10,0x14,0x1B}};
+static GB_Color jade_palette[4] = {{0xF1,0xED,0xE7},{0xC4,0xB1,0x6A},{0x47,0x72,0x7F},{0x3F,0x23,0x21}};
+static GB_Color sunset_palette[4] = {{0xF1,0xE7,0xDA},{0xCC,0xA3,0x73},{0xA7,0x50,0x65},{0x00,0x29,0x3F}};
 
 static GearboyCore* gearboy;
 static u16* frame_buffer_565;
 static s16* audio_buffer;
+static bool host_audio_enabled;
 static McpManager* mcp_manager;
 static LinkCableManager* link_cable_manager;
 static bool link_cable_applied;
@@ -70,6 +74,9 @@ enum Loading_State
     Loading_State_Finished
 };
 
+static bool debug_start_override = false;
+static bool debug_start_override_paused = false;
+
 static std::atomic<int> loading_state(Loading_State_None);
 static std::thread loading_thread;
 static bool loading_thread_active = false;
@@ -83,7 +90,9 @@ static int dmg_palette_override = -1;
 
 static void save_ram(void);
 static void load_ram(void);
+static void reset_mcp_audio(void);
 static void reset_buffers(void);
+static void set_debug_start_state(void);
 static void generate_24bit_buffer(GB_Color* dest, u16* src, int size);
 static void apply_dmg_palette_override(void);
 static const char* get_mbc(Cartridge::CartridgeTypes type);
@@ -102,7 +111,7 @@ static void link_cable_start_callback(u64 request_cycle, u64 first_shift_cycle, 
 static bool link_cable_poll_callback(u64 current_cycle, GB_LinkCableTransfer* transfer, void* user_data);
 static void link_cable_sync_callback(u64 cycle, u32 promise_cycles, void* user_data);
 
-bool emu_init(void)
+bool emu_init(bool host_audio)
 {
     frame_buffer_565 = new u16[SGB_SCREEN_WIDTH * SGB_SCREEN_HEIGHT];
     emu_frame_buffer = new GB_Color[SGB_SCREEN_WIDTH * SGB_SCREEN_HEIGHT];
@@ -119,7 +128,10 @@ bool emu_init(void)
         link_cable_start_callback, link_cable_poll_callback,
         link_cable_sync_callback, link_cable_manager);
 
-    sound_queue_init();
+    host_audio_enabled = host_audio;
+    if (host_audio_enabled)
+        sound_queue_init();
+
     audio_buffer = new s16[AUDIO_BUFFER_SIZE];
     for (int i = 0; i < AUDIO_BUFFER_SIZE; i++)
         audio_buffer[i] = 0;
@@ -130,6 +142,7 @@ bool emu_init(void)
     emu_debug_irq_breakpoints = false;
     emu_debug_step_frames_pending = 0;
     emu_frame_counter = 0;
+    emu_video_frame_counter = 0;
     emu_debug_background_tile_address = -1;
     emu_debug_background_map_address = -1;
     emu_debug_tile_dmg_palette = 0;
@@ -257,6 +270,7 @@ bool emu_finish_rom_loading(void)
     emu_audio_reset();
     load_ram();
     rewind_reset();
+    set_debug_start_state();
 
     return true;
 }
@@ -310,6 +324,7 @@ void emu_update(void)
         {
             if (!rewind_pop())
                 break;
+            emu_video_frame_counter++;
         }
 
         int silence_count = GB_AUDIO_QUEUE_SIZE;
@@ -389,7 +404,10 @@ void emu_update(void)
     if (frame_executed)
     {
         if (frame_completed)
+        {
             emu_frame_counter++;
+            emu_video_frame_counter++;
+        }
         rewind_push();
     }
 
@@ -398,6 +416,9 @@ void emu_update(void)
         GB_RuntimeInfo rt_info;
         gearboy->GetRuntimeInfo(rt_info);
         generate_24bit_buffer(emu_frame_buffer, frame_buffer_565, rt_info.screen_width * rt_info.screen_height);
+
+        if (emu_mcp_is_running())
+            mcp_manager->GetAudio().Push(audio_buffer, sampleCount, emu_frame_counter, frame_completed);
 
         if (video_recorder_is_recording())
         {
@@ -415,7 +436,7 @@ void emu_update(void)
     if ((sampleCount > 0) && !gearboy->IsPaused())
     {
         bool sync_audio = emu_audio_sync && (!emu_link_cable_is_active() || link_cable_manager->IsPacingPeer());
-        sound_queue_write(audio_buffer, sampleCount, sync_audio, emu_audio_rate_control, emu_audio_ratio);
+        sound_queue_write(audio_buffer, sampleCount, sync_audio, emu_audio_rate_control, emu_audio_ratio, !emu_audio_sync);
     }
     else if (gearboy->IsPaused())
     {
@@ -519,7 +540,7 @@ void emu_save_persistent_data(void)
 void emu_reset(bool force_dmg, Cartridge::CartridgeTypes mbc, bool force_gba, bool save_persistent_data)
 {
     gui_debug_trace_logger_reset("reset");
-    emu_debug_command = Debug_Command_None;
+    set_debug_start_state();
     emu_debug_step_frames_pending = 0;
     emu_debug_pc_changed = true;
     emu_frame_counter = 0;
@@ -560,6 +581,9 @@ void emu_audio_reset(void)
 
 void emu_audio_restart(void)
 {
+    if (!host_audio_enabled)
+        return;
+
     sound_queue_stop();
     sound_queue_start(GB_AUDIO_SAMPLE_RATE, 2, GB_AUDIO_QUEUE_SIZE, config_audio.buffer_count);
 }
@@ -598,6 +622,15 @@ void emu_dmg_predefined_palette(int palette)
         case 5:
             p = slime_palette;
             break;
+        case 11:
+            p = frost_palette;
+            break;
+        case 12:
+            p = jade_palette;
+            break;
+        case 13:
+            p = sunset_palette;
+            break;
     }
 
     if (p)
@@ -631,6 +664,8 @@ void emu_load_ram(const char* file_path, bool force_dmg, Cartridge::CartridgeTyp
 {
     if (!emu_is_empty())
     {
+        reset_mcp_audio();
+
         emu_link_cable_stop();
         gui_debug_trace_logger_reset("media_change");
         save_ram();
@@ -658,35 +693,53 @@ static const char* get_configurated_dir(int option, const char* path)
 
 bool emu_save_state_slot(int index)
 {
-    if (!emu_is_empty())
-    {
-        const char* dir = get_configurated_dir(config_emulator.savestates_dir_option, config_emulator.savestates_path.c_str());
-        if (gearboy->SaveState(dir, index, true))
-        {
-            update_savestates_data();
-            return true;
-        }
-    }
+    if (emu_is_empty())
+        return false;
 
-    return false;
+    const char* dir = get_configurated_dir(config_emulator.savestates_dir_option, config_emulator.savestates_path.c_str());
+    bool saved = gearboy->SaveState(dir, index, true);
+    if (saved && index > 0)
+        update_savestates_data();
+    return saved;
 }
 
 bool emu_load_state_slot(int index)
 {
-    if (!emu_is_empty())
+    if (emu_is_empty())
+        return false;
+
+    const char* dir = get_configurated_dir(config_emulator.savestates_dir_option, config_emulator.savestates_path.c_str());
+    GB_SaveState_Header header = {};
+    if (index == 0 && !gearboy->GetSaveStateHeader(index, dir, &header))
+        return false;
+
+    emu_link_cable_stop();
+    if (!gearboy->LoadState(dir, index, false))
+        return false;
+
+    if (index == 0 && emu_is_paused() && gearboy->IsSGB())
     {
-        emu_link_cable_stop();
-        const char* dir = get_configurated_dir(config_emulator.savestates_dir_option, config_emulator.savestates_path.c_str());
-        if (gearboy->LoadState(dir, index, false))
+        gearboy->SetSGBBorder(config_emulator.sgb_border);
+        emu_render_current_frame();
+    }
+    else if (index == 0 && emu_is_paused() && header.screenshot_size > 0)
+    {
+        GB_RuntimeInfo runtime;
+        gearboy->GetRuntimeInfo(runtime);
+        if (header.screenshot_width == runtime.screen_width && header.screenshot_height == runtime.screen_height &&
+            header.screenshot_size == (u32)(runtime.screen_width * runtime.screen_height * 3))
         {
-            emu_debug_state_restored();
-            events_sync_input();
-            rewind_reset();
-            return true;
+            GB_SaveState_Screenshot screenshot = {};
+            screenshot.data = reinterpret_cast<u8*>(emu_frame_buffer);
+            screenshot.size = header.screenshot_size;
+            gearboy->GetSaveStateScreenshot(index, dir, &screenshot);
         }
     }
 
-    return false;
+    emu_debug_state_restored();
+    events_sync_input();
+    rewind_reset();
+    return true;
 }
 
 bool emu_save_state_file(const char* file_path)
@@ -804,6 +857,8 @@ void emu_video_no_sprite_limit(bool enabled)
 
 void emu_debug_state_restored(void)
 {
+    reset_mcp_audio();
+
     emu_get_core()->GetProcessor()->ResetDebuggerExecutionState();
     emu_debug_command = Debug_Command_None;
     emu_debug_step_frames_pending = 0;
@@ -891,6 +946,47 @@ void emu_debug_continue(void)
     gearboy->Pause(false);
     emu_debug_step_frames_pending = 0;
     emu_debug_command = Debug_Command_Continue;
+}
+
+void emu_debug_enable(void)
+{
+    if (config_debug.debug)
+        return;
+
+    config_debug.debug = true;
+    emu_debug_step_frames_pending = 0;
+
+    if (emu_is_paused())
+    {
+        gearboy->Pause(false);
+        emu_debug_command = Debug_Command_None;
+    }
+    else
+        emu_debug_command = Debug_Command_Continue;
+}
+
+void emu_debug_override_start(bool paused)
+{
+    debug_start_override = true;
+    debug_start_override_paused = paused;
+}
+
+void emu_debug_clear_start_override(void)
+{
+    debug_start_override = false;
+}
+
+bool emu_get_start_paused(void)
+{
+    return debug_start_override ? debug_start_override_paused : config_emulator.start_paused;
+}
+
+static void set_debug_start_state(void)
+{
+    bool paused = emu_get_start_paused();
+
+    emu_debug_command = (config_debug.debug && !paused) ? Debug_Command_Continue : Debug_Command_None;
+    emu_debug_step_frames_pending = 0;
 }
 
 void emu_set_disassembler_syntax(int syntax)
@@ -1510,8 +1606,16 @@ static void link_cable_sync_callback(u64 cycle, u32 promise_cycles, void* user_d
         manager->Synchronize(cycle, promise_cycles);
 }
 
+static void reset_mcp_audio(void)
+{
+    if (emu_mcp_is_running())
+        mcp_manager->GetAudio().Reset();
+}
+
 static void reset_buffers(void)
 {
+    reset_mcp_audio();
+
     for (int i = 0; i < SGB_SCREEN_WIDTH * SGB_SCREEN_HEIGHT; i++)
     {
         emu_frame_buffer[i].red = 0;

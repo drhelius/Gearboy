@@ -279,4 +279,10 @@ void MultiMBC1MemoryRule::LoadState(std::istream& stream, u32 version)
     stream.read(reinterpret_cast<char*> (&m_iMBC1MBank_1), sizeof(m_iMBC1MBank_1));
     stream.read(reinterpret_cast<char*> (&m_bRamEnabled), sizeof(m_bRamEnabled));
     stream.read(reinterpret_cast<char*> (m_pRAMBanks), 0x2000);
+
+    int romBankCount = m_pCartridge->GetROMBankCount();
+
+    if ((m_iMBC1MBank_0 < 0) || (m_iMBC1MBank_0 >= romBankCount) ||
+        (m_iMBC1MBank_1 < 0) || (m_iMBC1MBank_1 >= romBankCount))
+        SetROMBanks();
 }

@@ -233,4 +233,21 @@ void HuC1MemoryRule::LoadState(std::istream& stream, u32)
     stream.read(reinterpret_cast<char*> (m_pRAMBanks), kHuC1RamBanksSize);
     stream.read(reinterpret_cast<char*> (&m_CurrentROMAddress), sizeof(m_CurrentROMAddress));
     stream.read(reinterpret_cast<char*> (&m_CurrentRAMAddress), sizeof(m_CurrentRAMAddress));
+
+    int romBankCount = m_pCartridge->GetROMBankCount();
+
+    if ((m_iCurrentROMBank < 0) || (m_iCurrentROMBank >= romBankCount) ||
+        (m_CurrentROMAddress < 0) || (m_CurrentROMAddress > ((romBankCount - 1) * 0x4000)))
+    {
+        m_iCurrentROMBank &= 0x3F;
+        m_iCurrentROMBank &= (romBankCount - 1);
+        m_CurrentROMAddress = m_iCurrentROMBank * 0x4000;
+    }
+
+    if ((m_CurrentRAMAddress < 0) || (m_CurrentRAMAddress > (kHuC1RamBanksSize - 0x2000)))
+    {
+        m_iCurrentRAMBank &= 0x03;
+        m_iCurrentRAMBank &= (m_pCartridge->GetRAMBankCount() - 1);
+        m_CurrentRAMAddress = m_iCurrentRAMBank * 0x2000;
+    }
 }

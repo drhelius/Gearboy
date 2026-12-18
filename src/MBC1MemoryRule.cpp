@@ -316,5 +316,6 @@ void MBC1MemoryRule::LoadState(std::istream& stream, u32)
     stream.read(reinterpret_cast<char*> (&m_CurrentROMAddress), sizeof(m_CurrentROMAddress));
     stream.read(reinterpret_cast<char*> (&m_CurrentRAMAddress), sizeof(m_CurrentRAMAddress));
     m_RomBankLow = m_iCurrentROMBank & 0x1F;
+    m_HigherRomBankBits &= 0x03;
     UpdateBanks();
 }

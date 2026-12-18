@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <string>
 
 #if defined(_WIN32)
@@ -30,7 +31,6 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
-#include <errno.h>
 #endif
 
 #include "gearboy.h"
@@ -166,14 +166,19 @@ void single_instance_init(const char* app_name)
 
 #if defined(_WIN32)
     char temp_path[MAX_PATH];
-    if (GetTempPathA(MAX_PATH, temp_path) == 0)
+    DWORD length = GetTempPathA(MAX_PATH, temp_path);
+    if (!length || (length >= MAX_PATH))
     {
         Log("Single instance mode disabled: unable to access temp directory");
         s_disabled = true;
         s_is_primary = true;
         return;
     }
-    std::string base_path = std::string(temp_path) + app_name + "_";
+
+    std::string prefix = std::string(temp_path) + app_name;
+    s_lock_path = prefix + k_lock_filename;
+    s_mailbox_path = prefix + k_mailbox_filename;
+    s_event_name = std::string(k_event_name_prefix) + app_name;
 #else
     std::string base_path;
     if (!create_runtime_directory(app_name, base_path))
@@ -183,13 +188,9 @@ void single_instance_init(const char* app_name)
         s_is_primary = true;
         return;
     }
-#endif
 
     s_lock_path = base_path + "/" + k_lock_filename;
     s_mailbox_path = base_path + "/" + k_mailbox_filename;
-
-#if defined(_WIN32)
-    s_event_name = std::string(k_event_name_prefix) + app_name;
 #endif
 
     Debug("Single instance lock path: %s", s_lock_path.c_str());
@@ -250,7 +251,8 @@ bool single_instance_try_lock(void)
             s_is_primary = false;
             return false;
         }
-        Error("Failed to create lock file: %lu", error);
+        Error("Single instance mode disabled: failed to create lock file (%lu)", error);
+        s_disabled = true;
         s_is_primary = true;
         return true;
     }
@@ -260,14 +262,18 @@ bool single_instance_try_lock(void)
     if (!LockFileEx(s_lock_file, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &overlapped))
     {
         DWORD error = GetLastError();
+        CloseHandle(s_lock_file);
+        s_lock_file = INVALID_HANDLE_VALUE;
         if (error == ERROR_LOCK_VIOLATION)
         {
             Debug("Another instance is already running (lock failed)");
-            CloseHandle(s_lock_file);
-            s_lock_file = INVALID_HANDLE_VALUE;
             s_is_primary = false;
             return false;
         }
+        Error("Single instance mode disabled: failed to lock file (%lu)", error);
+        s_disabled = true;
+        s_is_primary = true;
+        return true;
     }
 
     // Create a named event for notification

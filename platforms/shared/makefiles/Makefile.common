@@ -40,11 +40,11 @@ else
 endif
 
 CPPFLAGS += $(INCLUDES)
-CPPFLAGS += -Wall -Wextra -Wformat -fno-exceptions -DEMULATOR_BUILD=\"$(GIT_VERSION)\"
+CPPFLAGS += -Wall -Wextra -Wformat -DEMULATOR_BUILD=\"$(GIT_VERSION)\"
 
 $(DEPS_DIR)/%.o: CPPFLAGS += -w
 
-CXXFLAGS += -std=c++11
+CXXFLAGS += -std=c++11 -fno-exceptions
 CFLAGS += -std=gnu99
 
 DEBUG ?= 0
@@ -53,8 +53,9 @@ ifeq ($(DEBUG), 1)
     CPPFLAGS += -DDEBUG -g3 -fno-omit-frame-pointer -fno-optimize-sibling-calls
 else
     BUILD_CONFIG = Release
-    CXXFLAGS += -fno-rtti
-    CPPFLAGS += -DNDEBUG -O3 -flto=auto
+    CPPFLAGS += -DNDEBUG
+    CFLAGS += -O3 -flto=auto
+    CXXFLAGS += -fno-rtti -O3 -flto=auto
     LDFLAGS += -O3 -flto=auto
 endif
 

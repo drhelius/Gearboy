@@ -86,7 +86,7 @@ void gui_action_reset(void)
     emu_resume();
     emu_reset(config_emulator.force_dmg, gui_get_mbc(config_emulator.mbc), config_emulator.force_gba);
 
-    if (config_emulator.start_paused)
+    if (emu_get_start_paused() && !config_debug.debug)
     {
         emu_pause();
 
@@ -110,19 +110,19 @@ void gui_action_reload_rom(void)
     }
 
     if (rom_path[0] != '\0')
-        gui_load_rom(rom_path);
+        gui_load_rom(rom_path, NULL, gui_RomLoadReload);
 }
 
 void gui_action_pause(void)
 {
     if (emu_is_paused())
     {
-        gui_notify(gui_NotificationInfo, ICON_MD_PLAY_ARROW, "Resumed", NULL, "pause", 1500);
+        gui_notify(gui_NotificationInfo, ICON_MD_PLAY_ARROW, "Resumed", NULL, "pause", gui_NotificationDurationShort);
         emu_resume();
     }
     else
     {
-        gui_notify(gui_NotificationInfo, ICON_MD_PAUSE, "Paused", NULL, "pause", 1500);
+        gui_notify(gui_NotificationInfo, ICON_MD_PAUSE, "Paused", NULL, "pause", gui_NotificationDurationShort);
         emu_pause();
     }
 }
@@ -139,12 +139,12 @@ void gui_action_ffwd(void)
 
     if (config_emulator.ffwd)
     {
-        gui_notify(gui_NotificationInfo, ICON_MD_FAST_FORWARD, "Fast forward on", NULL, "ffwd", 1500);
+        gui_notify(gui_NotificationInfo, ICON_MD_FAST_FORWARD, "Fast forward on", NULL, "ffwd", gui_NotificationDurationShort);
         display_disable_vsync();
     }
     else
     {
-        gui_notify(gui_NotificationInfo, ICON_MD_FAST_FORWARD, "Fast forward off", NULL, "ffwd", 1500);
+        gui_notify(gui_NotificationInfo, ICON_MD_FAST_FORWARD, "Fast forward off", NULL, "ffwd", gui_NotificationDurationShort);
         display_use_vsync_if_enabled();
         emu_audio_reset();
     }
@@ -162,7 +162,7 @@ void gui_action_rewind_pressed(void)
     emu_reset_rewind_timing();
     rewind_set_active(true);
     display_use_vsync_if_enabled();
-    gui_notify(gui_NotificationInfo, ICON_MD_FAST_REWIND, "Rewinding", NULL, "rewind", 500);
+    gui_notify(gui_NotificationInfo, ICON_MD_FAST_REWIND, "Rewinding", NULL, "rewind", gui_NotificationDurationBlink);
 }
 
 void gui_action_rewind_released(void)

@@ -26,6 +26,12 @@
 #include "log.h"
 
 bool g_mcp_router_enabled = false;
+bool g_mcp_pretty_json = false;
+
+static std::string mcp_result_text(const json& result)
+{
+    return result.dump(g_mcp_pretty_json ? 2 : -1, ' ', false, json::error_handler_t::replace);
+}
 
 static void add_trace_event_filter(u32* flags, u32* event_filters,
     GB_Trace_Type type, u32 filter)
@@ -82,12 +88,14 @@ void McpServer::Run()
             }
             else
             {
-                std::ostringstream result_ss;
-                result_ss << resp->result.dump(2, ' ', false, json::error_handler_t::replace);
-
+                if (resp->result.contains("__mcp_audio"))
+                {
+                    mcpResult["content"].push_back(std::move(resp->result["__mcp_audio"]));
+                    resp->result.erase("__mcp_audio");
+                }
                 mcpResult["content"].push_back({
                     {"type", "text"},
-                    {"text", result_ss.str()}
+                    {"text", mcp_result_text(resp->result)}
                 });
             }
 
@@ -320,7 +328,7 @@ void McpServer::HandleInitialize(const json& request)
         {"serverInfo", {
             {"name", "gearboy-mcp-server"},
             {"title", GEARBOY_TITLE " MCP Server"},
-            {"description", "Debug/control " GEARBOY_TITLE " Game Boy/Game Boy Color: execution, breakpoints, memory, SM83 CPU, LCD/PPU, APU, SGB, disassembly, symbols, sprites, save states, rewind, input, screenshots, video recording."},
+            {"description", "Debug/control " GEARBOY_TITLE " Game Boy/Game Boy Color: execution, breakpoints, memory, SM83 CPU, LCD/PPU, APU, SGB, disassembly, symbols, sprites, save states, rewind, input, screenshots, audio samples, video recording."},
             {"version", GEARBOY_VERSION}
         }}
     };
@@ -328,15 +336,14 @@ void McpServer::HandleInitialize(const json& request)
     response["result"]["instructions"] =
         "Use this server for Game Boy, Game Boy Color, and Super Game Boy game debugging, reverse "
         "engineering, memory inspection, SM83 tracing, breakpoints, LCD/PPU, APU, sprites, save states, "
-        "rewind, input, screenshots, and video recording.";
+        "rewind, input, screenshots, audio samples, and video recording.";
 
     if (g_mcp_router_enabled)
     {
         response["result"]["instructions"] =
             response["result"]["instructions"].get<std::string>() +
-            " The tool router is enabled. Common tools are directly callable. Advanced tools are routed: "
-            "call search_tools to find a tool, call get_tool_info to obtain its exact input schema, then "
-            "call execute_tool with the returned tool name and arguments. Never call a routed tool directly.";
+            " The tool router is enabled: common tools are called directly; find the others with search_tools and "
+            "call them through execute_tool.";
     }
 
     m_initialized = true;
@@ -440,7 +447,12 @@ json McpServer::BuildToolList()
         {"annotations", {{"readOnlyHint", false}, {"destructiveHint", true}, {"idempotentHint", false}, {"openWorldHint", false}}},
         {"inputSchema", {
             {"type", "object"},
-            {"properties", json::object()},
+            {"properties", {
+                {"stop_at_start", {
+                    {"type", "boolean"},
+                    {"description", "Stop before the first instruction, in the debugger when it is on; the answer's paused tells. Default: the Start Paused setting."}
+                }}
+            }},
             {"additionalProperties", false}
         }}
     });
@@ -803,6 +815,33 @@ json McpServer::BuildToolList()
     });
 
     tools.push_back({
+        {"name", "get_audio_samples"},
+        {"title", "Get Audio Samples"},
+        {"description", "Read recent mixed stereo audio without advancing. Each executed update has a frame number, "
+            "frame_completed, offset and count in individual interleaved S16LE samples (L,R). A partial first update "
+            "has source_offset. Pass last_update as after_update for deltas. Check truncated and discontinuity."},
+        {"annotations", {{"readOnlyHint", true}, {"destructiveHint", false}, {"idempotentHint", true}, {"openWorldHint", false}}},
+        {"inputSchema", {
+            {"type", "object"},
+            {"properties", {
+                {"format", {
+                    {"type", "string"}, {"enum", json::array({"wav", "pcm", "stats"})}, {"default", "wav"},
+                    {"description", "WAV or raw PCM audio plus JSON metadata, or stats only (peak, RMS, clipping, balance)."}
+                }},
+                {"duration_ms", {
+                    {"type", "integer"}, {"minimum", 1}, {"maximum", 2000},
+                    {"description", "Latest milliseconds (default 500). Omit when using after_update."}
+                }},
+                {"after_update", {
+                    {"type", "integer"}, {"minimum", 0},
+                    {"description", "Only updates after this cursor, up to 2 seconds or 512 updates. Scoped to this server."}
+                }}
+            }},
+            {"additionalProperties", false}
+        }}
+    });
+
+    tools.push_back({
         {"name", "get_screenshot"},
         {"title", "Get Screenshot"},
         {"description", "Capture current screen/frame/video output as PNG screenshot image."},
@@ -871,6 +910,10 @@ json McpServer::BuildToolList()
                 {"file_path", {
                     {"type", "string"},
                     {"description", "Absolute ROM file path."}
+                }},
+                {"stop_at_start", {
+                    {"type", "boolean"},
+                    {"description", "Stop before the first instruction, in the debugger when it is on; the answer's paused tells. Default: the Start Paused setting."}
                 }}
             }},
             {"required", json::array({"file_path"})}
@@ -1891,57 +1934,17 @@ void McpServer::EnsureToolRegistry()
 void McpServer::AddRouterTools(json& tools)
 {
     tools.push_back({
-        {"name", "list_tool_categories"},
-        {"title", "List Tool Categories"},
-        {"description", "List routed MCP tool categories with descriptions and tool counts. Use this first to discover advanced emulator/debugger tools."},
-        {"annotations", {{"readOnlyHint", true}, {"destructiveHint", false}, {"idempotentHint", true}, {"openWorldHint", false}}},
-        {"inputSchema", {
-            {"type", "object"},
-            {"additionalProperties", false}
-        }}
-    });
-
-    tools.push_back({
-        {"name", "get_category_tools"},
-        {"title", "Get Category Tools"},
-        {"description", "List routed tools in a category with compact descriptions. Use category names returned by list_tool_categories, then call get_tool_info for one tool's input schema."},
-        {"annotations", {{"readOnlyHint", true}, {"destructiveHint", false}, {"idempotentHint", true}, {"openWorldHint", false}}},
-        {"inputSchema", {
-            {"type", "object"},
-            {"properties", {
-                {"category", {{"type", "string"}}}
-            }},
-            {"required", json::array({"category"})},
-            {"additionalProperties", false}
-        }}
-    });
-
-    tools.push_back({
-        {"name", "get_tool_info"},
-        {"title", "Get Tool Info"},
-        {"description", "Return one MCP tool's title, description, category, direct/routed status, and real input schema. Use this after search_tools or get_category_tools before execute_tool."},
-        {"annotations", {{"readOnlyHint", true}, {"destructiveHint", false}, {"idempotentHint", true}, {"openWorldHint", false}}},
-        {"inputSchema", {
-            {"type", "object"},
-            {"properties", {
-                {"name", {{"type", "string"}}}
-            }},
-            {"required", json::array({"name"})},
-            {"additionalProperties", false}
-        }}
-    });
-
-    tools.push_back({
         {"name", "search_tools"},
         {"title", "Search Tools"},
-        {"description", "Search direct and routed MCP tools by keyword, category, title, description, and aliases. Use this when you know what you want to do but not the tool name."},
+        {"description", "Find tools by words, by category or by exact name. With 5 matches or fewer each comes with "
+            "its inputSchema; call the routed ones through execute_tool."},
         {"annotations", {{"readOnlyHint", true}, {"destructiveHint", false}, {"idempotentHint", true}, {"openWorldHint", false}}},
         {"inputSchema", {
             {"type", "object"},
             {"properties", {
-                {"query", {{"type", "string"}}}
+                {"query", {{"type", "string"}, {"description", "Words that must all match, or an exact tool name."}}},
+                {"category", {{"type", "string"}, {"enum", m_toolRegistry.GetCategoryNames()}}}
             }},
-            {"required", json::array({"query"})},
             {"additionalProperties", false}
         }}
     });
@@ -1949,7 +1952,8 @@ void McpServer::AddRouterTools(json& tools)
     tools.push_back({
         {"name", "execute_tool"},
         {"title", "Execute Routed Tool"},
-        {"description", "Execute a routed MCP tool by name. First use search_tools or get_category_tools to discover the tool, then call get_tool_info to obtain its exact input schema."},
+        {"description", "Run a routed tool with its arguments. A wrong name answers with a hint, arguments that don't "
+            "fit the tool's inputSchema with that schema."},
         {"annotations", {{"readOnlyHint", false}, {"destructiveHint", true}, {"idempotentHint", false}, {"openWorldHint", true}}},
         {"inputSchema", {
             {"type", "object"},
@@ -1964,41 +1968,6 @@ void McpServer::AddRouterTools(json& tools)
             {"additionalProperties", false}
         }}
     });
-
-}
-
-json McpServer::HandleRouterListCategories()
-{
-    EnsureToolRegistry();
-
-    json stats = m_toolRegistry.GetStats();
-    stats["categories"] = m_toolRegistry.GetCategories();
-
-    return stats;
-}
-
-json McpServer::HandleRouterGetCategoryTools(const json& arguments)
-{
-    EnsureToolRegistry();
-
-    std::string category = arguments.value("category", "");
-
-    if (!m_toolRegistry.HasCategory(category))
-    {
-        return {
-            {"error", "Unknown category"},
-            {"category", category},
-            {"available_categories", m_toolRegistry.GetCategoryNames()}
-        };
-    }
-
-    return {
-        {"category", category},
-        {"title", m_toolRegistry.GetCategoryTitle(category)},
-        {"description", m_toolRegistry.GetCategoryDescription(category)},
-        {"tool_count", m_toolRegistry.GetCategoryToolCount(category)},
-        {"tools", m_toolRegistry.GetToolsInCategory(category)}
-    };
 }
 
 json McpServer::HandleRouterSearchTools(const json& arguments)
@@ -2006,33 +1975,18 @@ json McpServer::HandleRouterSearchTools(const json& arguments)
     EnsureToolRegistry();
 
     std::string query = arguments.value("query", "");
-    json tools = m_toolRegistry.SearchTools(query);
+    std::string category = arguments.value("category", "");
 
-    return {
-        {"query", query},
-        {"count", tools.size()},
-        {"limit", m_toolRegistry.GetSearchToolLimit()},
-        {"matches", tools}
-    };
-}
+    if (query.find_first_not_of(" \t\r\n") == std::string::npos)
+        query.clear();
 
-json McpServer::HandleRouterGetToolInfo(const json& arguments)
-{
-    EnsureToolRegistry();
+    if (query.empty() && !arguments.contains("category"))
+        return {{"error", "Give query, category or both"}};
 
-    std::string tool_name = arguments.value("name", "");
-    json tool = m_toolRegistry.GetToolInfo(tool_name);
+    if (arguments.contains("category") && !m_toolRegistry.HasCategory(category))
+        return {{"error", "Unknown category"}, {"categories", m_toolRegistry.GetCategoryNames()}};
 
-    if (tool.empty())
-    {
-        return {
-            {"error", "Unknown tool"},
-            {"name", tool_name},
-            {"hint", "Use search_tools or get_category_tools to discover available tool names."}
-        };
-    }
-
-    return tool;
+    return m_toolRegistry.SearchTools(query, category);
 }
 
 void McpServer::SendToolResult(const json& id, const json& result)
@@ -2044,7 +1998,7 @@ void McpServer::SendToolResult(const json& id, const json& result)
         {"content", json::array({
             {
                 {"type", "text"},
-                {"text", result.dump(2, ' ', false, json::error_handler_t::replace)}
+                {"text", mcp_result_text(result)}
             }
         })}
     };
@@ -2064,6 +2018,7 @@ void McpServer::HandleToolsCall(const json& request)
     }
 
     std::string toolName = request["params"]["name"];
+
     if (request["params"].contains("arguments") && !request["params"]["arguments"].is_object())
     {
         SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: arguments must be an object");
@@ -2074,54 +2029,32 @@ void McpServer::HandleToolsCall(const json& request)
 
     EnsureToolRegistry();
 
-    if (g_mcp_router_enabled && m_toolRegistry.IsRouterTool(toolName, "list_tool_categories"))
-    {
-        if (!arguments.empty())
-        {
-            SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: list_tool_categories takes no arguments");
-            return;
-        }
-        SendToolResult(id, HandleRouterListCategories());
-        return;
-    }
-
-    if (g_mcp_router_enabled && m_toolRegistry.IsRouterTool(toolName, "get_category_tools"))
-    {
-        if (arguments.size() != 1 || !arguments.contains("category") || !arguments["category"].is_string())
-        {
-            SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: category must be a string");
-            return;
-        }
-        SendToolResult(id, HandleRouterGetCategoryTools(arguments));
-        return;
-    }
-
-    if (g_mcp_router_enabled && m_toolRegistry.IsRouterTool(toolName, "get_tool_info"))
-    {
-        if (arguments.size() != 1 || !arguments.contains("name") || !arguments["name"].is_string())
-        {
-            SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: name must be a string");
-            return;
-        }
-        SendToolResult(id, HandleRouterGetToolInfo(arguments));
-        return;
-    }
+    bool routed = false;
 
     if (g_mcp_router_enabled && m_toolRegistry.IsRouterTool(toolName, "search_tools"))
     {
-        if (arguments.size() != 1 || !arguments.contains("query") || !arguments["query"].is_string())
+        for (json::const_iterator it = arguments.begin(); it != arguments.end(); ++it)
         {
-            SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: query must be a string");
-            return;
+            if (((it.key() != "query") && (it.key() != "category")) || !it->is_string())
+            {
+                SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: search_tools takes query and category strings");
+                return;
+            }
         }
+
         SendToolResult(id, HandleRouterSearchTools(arguments));
         return;
     }
 
     if (g_mcp_router_enabled && m_toolRegistry.IsRouterTool(toolName, "execute_tool"))
     {
-        if (arguments.size() > 2 || !arguments.contains("name") || !arguments["name"].is_string() ||
-            (arguments.size() == 2 && !arguments.contains("arguments")))
+        if (!arguments.contains("name") || !arguments["name"].is_string())
+        {
+            SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: execute_tool needs name, a tool name string");
+            return;
+        }
+
+        if (arguments.size() > 2 || (arguments.size() == 2 && !arguments.contains("arguments")))
         {
             SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: execute_tool accepts only name and arguments");
             return;
@@ -2131,13 +2064,14 @@ void McpServer::HandleToolsCall(const json& request)
 
         if (!m_toolRegistry.HasTool(toolName))
         {
-            SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: unknown routed tool '" + toolName + "'");
+            SendToolResult(id, {{"error", "Unknown tool '" + toolName + "'"}, {"hint", "search_tools finds tool names"}});
             return;
         }
 
         if (arguments.contains("arguments") && !arguments["arguments"].is_object())
         {
-            SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: routed arguments must be an object");
+            SendToolResult(id, {{"error", "Invalid params: arguments must be an object"},
+                {"inputSchema", m_toolRegistry.GetToolSchema(toolName)}});
             return;
         }
 
@@ -2145,12 +2079,20 @@ void McpServer::HandleToolsCall(const json& request)
             arguments = arguments["arguments"];
         else
             arguments = json::object();
+
+        routed = true;
     }
 
     std::string validation_error;
+
     if (!m_toolRegistry.ValidateArguments(toolName, arguments, validation_error))
     {
-        SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: " + validation_error);
+        if (routed)
+            SendToolResult(id, {{"error", "Invalid params: " + validation_error},
+                {"inputSchema", m_toolRegistry.GetToolSchema(toolName)}});
+        else
+            SendError(id, MCP_ERROR_INVALID_PARAMS, "Invalid params: " + validation_error);
+
         return;
     }
 
@@ -2158,6 +2100,7 @@ void McpServer::HandleToolsCall(const json& request)
     cmd->requestId = id;
     cmd->toolName = toolName;
     cmd->arguments = arguments;
+
     if (!m_commandQueue.Push(cmd))
     {
         SafeDelete(cmd);
@@ -2221,8 +2164,7 @@ json McpServer::ExecuteCommand(const std::string& toolName, const json& argument
     }
     else if (normalizedTool == "debug_reset")
     {
-        m_debugAdapter.Reset();
-        return {{"success", true}};
+        return m_debugAdapter.Reset(arguments.value("stop_at_start", json()));
     }
     else if (normalizedTool == "debug_get_status")
     {
@@ -2363,6 +2305,8 @@ json McpServer::ExecuteCommand(const std::string& toolName, const json& argument
     {
         bool enabled = arguments["enabled"];
         emu_debug_irq_breakpoints = enabled;
+        if (enabled)
+            emu_debug_enable();
         return {{"success", true}, {"irq_breakpoints_enabled", enabled}};
     }
     // Memory
@@ -2594,6 +2538,10 @@ json McpServer::ExecuteCommand(const std::string& toolName, const json& argument
     else if (normalizedTool == "reset_link_cable_metrics")
     {
         return m_debugAdapter.ResetLinkCableMetrics();
+    }
+    else if (normalizedTool == "get_audio_samples")
+    {
+        return m_audio.Read(arguments);
     }
     else if (normalizedTool == "get_screenshot")
     {

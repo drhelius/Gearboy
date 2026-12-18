@@ -33,6 +33,7 @@
 #include "mcp_transport.h"
 #include "mcp_debug_adapter.h"
 #include "mcp_tool_registry.h"
+#include "mcp_audio.h"
 
 using json = nlohmann::json;
 
@@ -256,6 +257,11 @@ public:
         return m_running.load();
     }
 
+    McpAudio& GetAudio()
+    {
+        return m_audio;
+    }
+
     json ExecuteCommand(const std::string& toolName, const json& arguments);
 
     void ReaderLoop();
@@ -273,9 +279,6 @@ private:
     json BuildToolList();
     void EnsureToolRegistry();
     void AddRouterTools(json& tools);
-    json HandleRouterListCategories();
-    json HandleRouterGetCategoryTools(const json& arguments);
-    json HandleRouterGetToolInfo(const json& arguments);
     json HandleRouterSearchTools(const json& arguments);
     void SendToolResult(const json& id, const json& result);
 
@@ -287,6 +290,7 @@ private:
     void SendError(const json& id, int code, const std::string& message, const json& data = json::object());
 
     McpTransportInterface* m_transport;
+    McpAudio m_audio;
     DebugAdapter& m_debugAdapter;
     CommandQueue& m_commandQueue;
     ResponseQueue& m_responseQueue;

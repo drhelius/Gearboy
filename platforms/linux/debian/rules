@@ -5,6 +5,7 @@ include /usr/share/dpkg/pkg-info.mk
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 export DEB_CFLAGS_MAINT_APPEND = -ffile-prefix-map=$(CURDIR)=.
 export DEB_CXXFLAGS_MAINT_APPEND = -ffile-prefix-map=$(CURDIR)=.
+export DEB_CPPFLAGS_MAINT_STRIP = -Wdate-time
 
 %:
 	dh $@

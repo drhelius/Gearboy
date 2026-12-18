@@ -1,4 +1,11 @@
 {
+    "env": {
+        "projectIncludes": [
+            "${workspaceFolder}/src",
+            "${workspaceFolder}/platforms/shared/desktop",
+            "${workspaceFolder}/platforms/shared/dependencies/**"
+        ]
+    },
     "configurations": [
         {
             "name": "Linux",
@@ -7,11 +14,11 @@
             "cppStandard": "c++11",
             "intelliSenseMode": "linux-gcc-x64",
             "includePath": [
-                "${workspaceFolder}/**",
+                "${projectIncludes}",
                 "/usr/include"
             ],
             "browse": {
-              "path": ["${workspaceFolder}"]
+                "path": ["${projectIncludes}"]
             }
         },
         {
@@ -21,12 +28,12 @@
             "cppStandard": "c++11",
             "intelliSenseMode": "macos-clang-arm64",
             "includePath": [
-                "${workspaceFolder}/**",
+                "${projectIncludes}",
                 "/opt/homebrew/include"
             ],
             "macFrameworkPath": ["/System/Library/Frameworks", "/Library/Frameworks"],
             "browse": {
-              "path": ["${workspaceFolder}"]
+                "path": ["${projectIncludes}"]
             }
         }
     ],

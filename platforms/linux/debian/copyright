@@ -7,48 +7,160 @@ Copyright:
  2012-2026 Nacho Sanchez
 License: GPL-3+
 
+Files: src/audio/*
+Copyright: 2003-2007 Shay Green
+License: LGPL-2.1+
+
+Files: src/RocketMemoryRule.cpp
+Copyright: 2012 Ignacio Sanchez
+ 2020 NewRisingSun
+License: GPL-3+ and CC0-1.0
+Comment: The logo verification data comes from hhugboy’s Rocket Games mapper.
+
+Files: platforms/shared/barcode_boy_codes.h
+Copyright: 2012 Ignacio Sanchez and Shonumi
+License: GPL-3+ and public-domain
+Comment: The card data comes from Dan Docs.
+
+Files: src/Memory.h
+Copyright: 2012 Ignacio Sanchez and Pan Docs contributors
+License: GPL-3+ and CC0-1.0
+Comment: The power-up register values come from Pan Docs.
+
+Files: platforms/libretro/libretro.cpp
+Copyright: 2012 Ignacio Sanchez
+ 2017 Andrés Suárez and Brad Parker
+License: GPL-3+
+
+Files: platforms/ios/Gearboy/AppDelegate.swift
+ platforms/ios/Gearboy/Rom.swift
+ platforms/ios/Gearboy/RomListCell.swift
+ platforms/ios/Gearboy/RomListViewController.swift
+ platforms/ios/Gearboy/SceneDelegate.swift
+ platforms/ios/Gearboy/TabBarController.swift
+ platforms/ios/Gearboy/TabBarItem.swift
+ platforms/ios/Gearboy/Utils/StoresUtil.swift
+Copyright: Gearboy contributors
+ 2021 Apple Inc.
+License: GPL-3+ and MIT
+Comment: The iOS app adapts code from Apple’s Recipes sample. See platforms/ios/LICENSE/Apple-Recipes.txt.
+
 Files: platforms/shared/dependencies/imgui/*
-Copyright: 2014-2025 Omar Cornut and contributors
+Copyright: 2014-2026 Omar Cornut
 License: MIT
+
+Files: platforms/shared/dependencies/imgui/imgui.cpp
+Copyright: 2014-2026 Omar Cornut
+ Christopher Wellons (UTF-8 decoder)
+License: MIT and public-domain
+
+Files: platforms/shared/dependencies/imgui/imgui_draw.cpp
+Copyright: 2014-2026 Omar Cornut
+ 2004-2005, 2019, 2023 Tristan Grimmer and 2026 Disco Hello (Proggy fonts)
+ Agency for Cultural Affairs and Ministry of Justice, Japan (kanji lists)
+License: MIT and CC-BY-4.0
+
+Files: platforms/shared/dependencies/imgui/implot*
+Copyright: 2020-2024 Evan Pezent
+ 2025-2026 Breno Cunha Queiroz
+License: MIT
+
+Files: platforms/shared/dependencies/imgui/imgui_impl_opengl3_loader.h
+Copyright: gl3w contributors and 2013-2020 The Khronos Group Inc.
+License: public-domain and MIT
+
+Files: platforms/shared/dependencies/imgui/imstb*
+Copyright: Sean Barrett and contributors
+License: public-domain or MIT
+
+Files: platforms/shared/dependencies/imgui/fonts/RobotoMedium.h
+ platforms/shared/dependencies/imgui/fonts/MaterialIcons.h
+Copyright: 2011, 2018 Google Inc.
+License: Apache-2.0
+Comment: Applies to the embedded fonts.
+
+Files: platforms/shared/dependencies/imgui/fonts/IconsMaterialDesign.h
+Copyright: 2017 Juliette Foucaut and Doug Binks
+License: Zlib
 
 Files: platforms/shared/dependencies/json/*
 Copyright: 2013-2025 Niels Lohmann
-License: MIT
+ 2008-2009 Björn Hoehrmann, 2009 Florian Loitsch, 2016-2021 Evan Nemerson (Hedley)
+ 2018 The Abseil Authors
+License: MIT and CC0-1.0 and Apache-2.0
+Comment: Hedley is under CC0-1.0 and the Abseil code is under Apache-2.0.
 
 Files: platforms/shared/dependencies/mINI/*
 Copyright: 2018 Danijel Durakovic
 License: MIT
 
 Files: platforms/shared/dependencies/miniz/*
-Copyright: Rich Geldreich and contributors
-License: Unlicense
+Copyright: 2010-2014 Rich Geldreich and Tenacious Software LLC
+ 2013-2014 RAD Game Tools and Valve Software
+ 2016 Martin Raiber
+License: MIT and Unlicense
 
 Files: platforms/shared/dependencies/stb/*
 Copyright: Sean Barrett and contributors
 License: public-domain or MIT
 
 Files: platforms/shared/dependencies/glad/*
-Copyright: glad contributors
+Copyright: David Herberth, glad contributors and 2008-2018 The Khronos Group Inc.
 License: (WTFPL or CC0-1.0) and Apache-2.0
+
+Files: platforms/shared/gamecontrollerdb.txt
+Copyright: 1997-2025 Sam Lantinga and contributors
+License: Zlib
 
 Files: platforms/libretro/libretro.h
 Copyright: 2010-2024 The RetroArch team
 License: MIT
 
 Files: platforms/shared/desktop/shaders/*
-Copyright: The respective shader authors
-License: GPL-2+ and MIT and public-domain
+Copyright: Gearboy contributors
+ 2020 Morgan McGuire and Mara Gagiu, hunterk and CrashGG
+ rsn8887, TheMaister and Gigaherz
+License: GPL-3+ and MIT and public-domain
+
+Files: platforms/shared/desktop/shaders/authentic_gbc*
+Copyright: 2024-2025 fishku and Gearboy contributors
+License: GPL-3+ and CC0-1.0
+Comment: Adapted from the Authentic GBC shader in libretro/slang-shaders.
+
+Files: platforms/shared/desktop/shaders/gameboy*dot_matrix*
+Copyright: 2013 Harlequin and 2024-2025 Matt Akins
+ Gearboy contributors
+License: GPL-3+
+
+Files: platforms/shared/desktop/shaders/zfast_lcd*
+Copyright: 2017 Greg Hogan (SoltanGris42) and Gearboy contributors
+License: GPL-3+ and GPL-2+
+
+Files: platforms/shared/desktop/shaders/lcd_grid_v2*
+Copyright: cgwg, libretro contributors and Gearboy contributors
+License: GPL-3+ and LCD-Grid-v2
 
 License: GPL-3+
  On Debian systems, the full text of the GNU General Public License
  version 3 can be found in /usr/share/common-licenses/GPL-3.
 
 License: MIT
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software.
+ Permission is hereby granted, free of charge, to any person obtaining a copy of
+ this software and associated documentation files (the "Software"), to deal in
+ the Software without restriction, including without limitation the rights to
+ use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+ of the Software, and to permit persons to whom the Software is furnished to do
+ so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 License: public-domain
  The corresponding work has been dedicated to the public domain.
@@ -58,8 +170,28 @@ License: Unlicense
  vendored source.
 
 License: GPL-2+
- On Debian systems, the full text of the GNU General Public License
- version 2 can be found in /usr/share/common-licenses/GPL-2.
+ On Debian systems, the full text of the GNU General Public License version 2
+ can be found in /usr/share/common-licenses/GPL-2.
 
-License: (WTFPL or CC0-1.0) and Apache-2.0
- See the SPDX notice and bundled license text in glad.h.
+License: WTFPL
+ See https://www.wtfpl.net/txt/copying/.
+
+License: CC0-1.0
+ See https://creativecommons.org/publicdomain/zero/1.0/.
+
+License: LGPL-2.1+
+ See /usr/share/common-licenses/LGPL-2.1 on Debian systems.
+
+License: Apache-2.0
+ See /usr/share/common-licenses/Apache-2.0 on Debian systems.
+
+License: CC-BY-4.0
+ See https://creativecommons.org/licenses/by/4.0/ and the sources in imgui_draw.cpp.
+
+License: Zlib
+ See https://github.com/mdqinc/SDL_GameControllerDB/blob/master/LICENSE
+ and https://github.com/juliettef/IconFontCppHeaders/blob/main/licence.txt.
+
+License: LCD-Grid-v2
+ The upstream shader does not state a license.
+ https://github.com/libretro/slang-shaders/blob/master/handheld/shaders/lcd-cgwg/lcd-grid-v2.slang

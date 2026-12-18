@@ -50,6 +50,8 @@ Video::Video(Memory* pMemory, Processor* pProcessor)
     InitPointer(m_pColorCorrectionLUT);
     m_bColorCorrectionEnabled = false;
     m_CGBWhiteColor = 0xFFFF;
+    m_bFrameDisplayEnabled = true;
+    m_bFrameColorCorrected = false;
     m_bScanLineTransfered = false;
     m_iHideFrames = 0;
     m_IRQ48Signal = 0;
@@ -204,11 +206,13 @@ void Video::Reset(bool bCGB)
     m_bCGB = bCGB;
     m_iHideFrames = 0;
     m_IRQ48Signal = 0;
+    LatchFrameInfo(true);
 }
 
 void Video::ResetToBootromState()
 {
     m_bScreenEnabled = false;
+    LatchFrameInfo(false);
     m_iStatusMode = 0;
     m_iStatusModeCounter = 0;
     m_iStatusModeCounterAux = 0;
@@ -944,6 +948,32 @@ void Video::LoadState(std::istream& stream, u32 version)
     {
         m_bWindowYTrigger = false;
     }
+
+    if (m_iPixelCounter < 0)
+        m_iPixelCounter = 0;
+    else if (m_iPixelCounter > GAMEBOY_WIDTH)
+        m_iPixelCounter = GAMEBOY_WIDTH;
+    m_iPixelCounter &= ~3;
+
+    if (m_iStatusModeLYCounter < 0)
+        m_iStatusModeLYCounter = 0;
+    else if (m_iStatusModeLYCounter > 153)
+        m_iStatusModeLYCounter = 153;
+
+    if (m_iStatusMode == 1)
+    {
+        if (m_iStatusModeLYCounter >= GAMEBOY_HEIGHT)
+        {
+            int vblank_line = m_iStatusModeLYCounter - GAMEBOY_HEIGHT;
+
+            if ((m_iStatusVBlankLine != vblank_line) || (m_iStatusModeCounterAux < 0) ||
+                (m_iStatusModeCounterAux >= 456) ||
+                (m_iStatusModeCounter != (m_iStatusModeCounterAux + (456 * vblank_line))))
+                m_iStatusModeLYCounter = 0;
+        }
+    }
+    else if (m_iStatusModeLYCounter >= GAMEBOY_HEIGHT)
+        m_iStatusModeLYCounter = GAMEBOY_HEIGHT - 1;
 
     RebuildCGBRenderPalettes();
 }

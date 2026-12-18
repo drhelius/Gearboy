@@ -24,7 +24,15 @@
 #include <string>
 #include "gearboy.h"
 
-static const int config_version = 8;
+#if defined(__APPLE__)
+#define CONFIG_PRIMARY_KMOD SDL_KMOD_GUI
+#define CONFIG_PRIMARY_LABEL "Cmd+"
+#else
+#define CONFIG_PRIMARY_KMOD SDL_KMOD_CTRL
+#define CONFIG_PRIMARY_LABEL "Ctrl+"
+#endif
+
+static const int config_version = 9;
 static const int config_minimum_version = 2;
 static const int config_max_recent_roms = 15;
 static const int config_max_custom_palettes = 5;
@@ -59,6 +67,8 @@ struct config_Emulator
     int theme;
     bool paused;
     int save_slot;
+    bool auto_save_state;
+    bool auto_load_state;
     bool start_paused;
     bool pause_when_inactive;
     bool softpatching;
@@ -89,6 +99,7 @@ struct config_Emulator
     int window_width;
     int window_height;
     bool show_notifications;
+    int notification_duration;
     bool allow_screensaver;
     int mcp_tcp_port;
     std::string mcp_http_address;
@@ -124,6 +135,18 @@ struct config_FileDialogs
     std::string cheats;
 };
 
+struct config_Monitor
+{
+    int brightness;
+    int contrast;
+    int saturation;
+    int hue;
+    int temperature;
+    int gamma;
+};
+
+static const config_Monitor config_monitor_defaults = { 0, 100, 100, 0, 6500, 100 };
+
 struct config_Video
 {
     int scale;
@@ -139,6 +162,7 @@ struct config_Video
     float background_color_debugger[config_Theme_Count][3];
     int shader_mode;
     std::string shader_preset_path;
+    config_Monitor monitor;
     int recording_scale;
     int recording_ratio;
     int recording_quality;
@@ -172,6 +196,7 @@ struct config_Input
     SDL_Scancode key_select;
 
     bool allow_up_down;
+    bool allow_shared_gamepads;
     bool gamepad;
     int gamepad_directional;
     bool gamepad_invert_x_axis;
@@ -296,6 +321,7 @@ struct config_Debug
     bool dis_replace_labels;
     int dis_syntax;
     int dis_look_ahead_count;
+    int font_type;
     int font_size;
     int scale;
     bool multi_viewport;

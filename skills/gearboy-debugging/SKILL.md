@@ -13,7 +13,7 @@ description: >-
 compatibility: >-
   Requires the Gearboy MCP server. Direct tool mode is the default. Before
   installing or configuring, call debug_get_status to check if the server is
-  already connected. If --mcp-router is enabled, use get_tool_info and
+  already connected. If --mcp-router is enabled, use search_tools and
   execute_tool for routed tools.
 metadata:
   author: drhelius
@@ -28,7 +28,7 @@ Debug Game Boy, Game Boy Color, and Super Game Boy games using the Gearboy emula
 
 ## MCP Server Prerequisite
 
-**IMPORTANT — Check before installing:** Before attempting any installation or configuration, you MUST first verify if the Gearboy MCP server is already connected in your current session. In the default mode, call `debug_get_status` directly. If Gearboy was intentionally started with `--mcp-router`, call `get_tool_info` with `{"name":"debug_get_status"}`, then call `execute_tool` with `{"name":"debug_get_status","arguments":{}}`. A valid response from either workflow means the server is active and ready.
+**IMPORTANT — Check before installing:** Before attempting any installation or configuration, you MUST first verify if the Gearboy MCP server is already connected in your current session. In the default mode, call `debug_get_status` directly. If Gearboy was intentionally started with `--mcp-router`, `debug_get_status` is a direct tool too: call it the same way. A valid response means the server is active and ready.
 
 Only if neither workflow is available or the call fails, you need to help install and configure the Gearboy MCP server:
 
@@ -66,7 +66,7 @@ Replace `/path/to/gearboy` with the actual binary path from the install script. 
 load_media → get_media_info → get_cpu_status → get_screenshot
 ```
 
-Start every session by loading the ROM, confirming it loaded correctly (MBC type, ROM/RAM size, CGB/SGB flags), then checking CPU state and taking a screenshot to understand the current game state. If a `.sym` or `.noi` file exists alongside the ROM, symbols are loaded automatically.
+Start every session by loading the ROM, confirming it loaded correctly (MBC type, ROM/RAM size, CGB/SGB flags), then checking CPU state and taking a screenshot to understand the current game state. If a `.sym` or `.noi` file exists alongside the ROM, symbols are loaded automatically. The game runs after a load or reset unless the emulator's Start Paused setting is on; pass `stop_at_start: true` to `load_media` or `debug_reset` to stop before the first instruction, and read `paused` in the answer.
 
 Load additional symbols with `load_symbols` or add individual labels with `add_symbol`. Gearboy supports RGBDS, GBDK-2020, WLA-DX, no$gmb, SDCC/NoICE (.noi), EQU, and generic symbol formats.
 

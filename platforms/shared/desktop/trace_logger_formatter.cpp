@@ -336,8 +336,7 @@ static void format_cpu_entry(const GB_Trace_Entry& entry,
 
     if (entry.cpu.name[0] != 0)
     {
-        strncpy(instr, entry.cpu.name, sizeof(instr) - 1);
-        instr[sizeof(instr) - 1] = '\0';
+        strncpy_fit(instr, entry.cpu.name, sizeof(instr));
 
         char* p = instr;
         while (*p)

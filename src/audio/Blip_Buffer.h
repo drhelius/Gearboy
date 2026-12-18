@@ -81,6 +81,8 @@ public:
 	// Clears buffer before loading state.
 	void load_state( blip_buffer_state_t const& in );
 
+	bool time_fits( blip_time_t t ) const;
+
 	// Number of samples delay from synthesis to samples read out
 	int output_latency() const;
 

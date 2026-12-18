@@ -50,18 +50,16 @@ int application_headless_init(const ApplicationParams& params)
     if (!SDL_Init(0))
     {
         Error("Failed to initialize SDL (headless)");
+        SDL_Quit();
         return 1;
     }
 
-    if (!emu_init())
+    if (!emu_init(false))
     {
         Error("Failed to initialize emulator");
+        SDL_Quit();
         return 2;
     }
-
-    config_debug.debug = true;
-
-    emu_audio_volume(0.0f);
 
     if (!config_emulator.dmg_bootrom_path.empty())
     {
@@ -94,7 +92,7 @@ int application_headless_init(const ApplicationParams& params)
         Log("Rom file argument: %s", params.rom_file);
         if (symbol_file_argument)
             Log("Symbol file argument: %s", params.symbol_file);
-        gui_load_rom(params.rom_file, params.symbol_file);
+        gui_load_rom(params.rom_file, params.symbol_file, gui_RomLoadNoAutoState);
     }
 
     if (!rom_file_argument && symbol_file_argument)

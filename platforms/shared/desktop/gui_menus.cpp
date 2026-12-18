@@ -71,6 +71,7 @@ static const GuiColor& vgm_recording_color = red;
 static void menu_gearboy(void);
 static void menu_emulator(void);
 static void menu_video(void);
+static void menu_video_monitor_controls(void);
 static void menu_input(void);
 static void menu_audio(void);
 static void menu_link_cable(void);
@@ -91,13 +92,14 @@ static float custom_palette[config_max_custom_palettes][4][3];
 
 static void update_palette(void)
 {
-    if (config_video.palette < 6)
+    int custom = config_video.palette - 6;
+
+    if (custom < 0 || custom >= config_max_custom_palettes)
     {
         emu_dmg_predefined_palette(config_video.palette);
     }
     else
     {
-        int custom = config_video.palette - 6;
         for (int c = 0; c < 4; c++)
         {
             config_video.color[custom][c].red = (u8)(custom_palette[custom][c][0] * 255.0f);
@@ -223,16 +225,21 @@ static void menu_gearboy(void)
 
         ImGui::Separator();
 
-        if (ImGui::MenuItem("Fast Forward", config_hotkeys[config_HotkeyIndex_FFWD].str, &config_emulator.ffwd, media_actions_enabled && !link_cable_active))
+        if (ImGui::BeginMenu("Fast Forward", !link_cable_active))
         {
-            gui_action_ffwd();
-        }
+            if (ImGui::MenuItem("Enabled", config_hotkeys[config_HotkeyIndex_FFWD].str, &config_emulator.ffwd, media_actions_enabled))
+            {
+                gui_action_ffwd();
+            }
 
-        if (ImGui::BeginMenu("Fast Forward Speed", !link_cable_active))
-        {
-            ImGui::PushItemWidth(100.0f);
-            ImGui::Combo("##fwd", &config_emulator.ffwd_speed, "X 1.5\0X 2\0X 2.5\0X 3\0Unlimited\0\0");
-            ImGui::PopItemWidth();
+            if (ImGui::BeginMenu("Speed"))
+            {
+                ImGui::PushItemWidth(100.0f);
+                ImGui::Combo("##fwd", &config_emulator.ffwd_speed, "X 1.5\0X 2\0X 2.5\0X 3\0Unlimited\0\0");
+                ImGui::PopItemWidth();
+                ImGui::EndMenu();
+            }
+
             ImGui::EndMenu();
         }
 
@@ -328,6 +335,15 @@ static void menu_gearboy(void)
                 draw_savestate_slot_info(config_emulator.save_slot);
                 ImGui::EndTooltip();
             }
+
+            ImGui::Separator();
+            ImGui::MenuItem("Auto Save State", "", &config_emulator.auto_save_state);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Save to a dedicated slot when opening another ROM or quitting.");
+
+            ImGui::MenuItem("Auto Load State", "", &config_emulator.auto_load_state);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Resume from the auto state when opening a ROM.\nThis can overwrite newer in-game saves.");
 
             ImGui::EndMenu();
         }
@@ -592,6 +608,34 @@ static void menu_emulator(void)
 
         ImGui::Separator();
 
+        if (ImGui::MenuItem("Force Game Boy (DMG)", "", &config_emulator.force_dmg))
+        {
+            if (config_emulator.force_dmg)
+                config_emulator.force_gba = false;
+        }
+
+        if (ImGui::MenuItem("Force Game Boy Advance", "", &config_emulator.force_gba))
+        {
+            if (config_emulator.force_gba)
+                config_emulator.force_dmg = false;
+        }
+
+        ImGui::MenuItem("Super Game Boy", "", &config_emulator.sgb);
+        ImGui::MenuItem("SGB Border", "", &config_emulator.sgb_border);
+        ImGui::MenuItem("SGB for All Games", "", &config_emulator.sgb_all_games);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Run regular Game Boy games in Super Game Boy mode with the BIOS default border and palette.\nRequires an SGB BIOS. Takes effect on the next reset or ROM load.");
+
+        if (ImGui::BeginMenu("Memory Bank Controller"))
+        {
+            ImGui::PushItemWidth(140.0f);
+            ImGui::Combo("##mbc", &config_emulator.mbc, "Auto\0ROM Only\0MBC 1\0MBC 2\0MBC 3\0MBC 5\0MBC 1 Multicart\0HuC 1\0HuC 3\0MMM01\0Camera\0MBC 7\0TAMA5\0Wisdom Tree\0M161\0Sachen MMC1\0Sachen MMC2\0PKJD\0Bung/EMS\0Poke 2-in-1\0MBC 6\0Rocket Games\0BHGOS\0Li Cheng\0NT newer\0GGB81\0Hitek\0VF001\0VF001 (SL)\0Sintax\0NT old 1\0NT old 2\0\0");
+            ImGui::PopItemWidth();
+            ImGui::EndMenu();
+        }
+
+        ImGui::Separator();
+
         if (ImGui::BeginMenu("DMG Boot ROM"))
         {
             if (ImGui::MenuItem("Enable", "", &config_emulator.dmg_bootrom))
@@ -687,39 +731,8 @@ static void menu_emulator(void)
 
         ImGui::Separator();
 
-        if (ImGui::MenuItem("Force Game Boy (DMG)", "", &config_emulator.force_dmg))
-        {
-            if (config_emulator.force_dmg)
-                config_emulator.force_gba = false;
-        }
-
-        if (ImGui::MenuItem("Force Game Boy Advance", "", &config_emulator.force_gba))
-        {
-            if (config_emulator.force_gba)
-                config_emulator.force_dmg = false;
-        }
-
-        ImGui::MenuItem("Super Game Boy", "", &config_emulator.sgb);
-        ImGui::MenuItem("SGB Border", "", &config_emulator.sgb_border);
-        ImGui::MenuItem("SGB for All Games", "", &config_emulator.sgb_all_games);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Run regular Game Boy games in Super Game Boy mode with the BIOS default border and palette.\nRequires an SGB BIOS. Takes effect on the next reset or ROM load.");
-
-        if (ImGui::BeginMenu("Memory Bank Controller"))
-        {
-            ImGui::PushItemWidth(140.0f);
-            ImGui::Combo("##mbc", &config_emulator.mbc, "Auto\0ROM Only\0MBC 1\0MBC 2\0MBC 3\0MBC 5\0MBC 1 Multicart\0HuC 1\0HuC 3\0MMM01\0Camera\0MBC 7\0TAMA5\0Wisdom Tree\0M161\0Sachen MMC1\0Sachen MMC2\0PKJD\0Bung/EMS\0Poke 2-in-1\0MBC 6\0Rocket Games\0BHGOS\0Li Cheng\0NT newer\0GGB81\0Hitek\0VF001\0VF001 (SL)\0Sintax\0NT old 1\0NT old 2\0\0");
-            ImGui::PopItemWidth();
-            ImGui::EndMenu();
-        }
-
-        ImGui::Separator();
-
         if (ImGui::MenuItem("Cheats...", "", false, !emu_is_empty()))
             gui_cheats_show();
-
-        ImGui::MenuItem("Show ROM info", "", &config_emulator.show_info);
-        ImGui::MenuItem("Show Notifications", "", &config_emulator.show_notifications);
 
         ImGui::Separator();
 
@@ -731,6 +744,24 @@ static void menu_emulator(void)
                 SDL_EnableScreenSaver();
             else
                 SDL_DisableScreenSaver();
+        }
+
+        ImGui::Separator();
+
+        ImGui::MenuItem("Show ROM info", "", &config_emulator.show_info);
+
+        if (ImGui::BeginMenu("Notifications"))
+        {
+            ImGui::MenuItem("Enabled", "", &config_emulator.show_notifications);
+
+            if (ImGui::BeginMenu("Duration"))
+            {
+                ImGui::SliderInt("##notification_duration", &config_emulator.notification_duration, 3, 10, "Seconds = %d",
+                    ImGuiSliderFlags_AlwaysClamp);
+                ImGui::EndMenu();
+            }
+
+            ImGui::EndMenu();
         }
 
         ImGui::Separator();
@@ -907,12 +938,8 @@ static void menu_video(void)
 
         ImGui::Separator();
 
-        if (ImGui::MenuItem("Color Correction (GBC)", "", &config_video.color_correction))
-        {
-            emu_color_correction(config_video.color_correction);
-        }
-
         gui_shader_menu();
+        menu_video_monitor_controls();
 
         ImGui::Separator();
 
@@ -925,9 +952,19 @@ static void menu_video(void)
 
         if (ImGui::BeginMenu("Palette"))
         {
-            ImGui::PushItemWidth(130.0f);
-            if (ImGui::Combo("##palette", &config_video.palette, "Original\0Sharp\0Black & White\0Autumn\0Soft\0Slime\0Custom 1\0Custom 2\0Custom 3\0Custom 4\0Custom 5\0\0", 11))
+            static const int palette_order[] = { 0, 1, 2, 3, 4, 5, 11, 12, 13, 6, 7, 8, 9, 10 };
+            int palette_item = 0;
+
+            for (int i = 0; i < IM_ARRAYSIZE(palette_order); i++)
             {
+                if (palette_order[i] == config_video.palette)
+                    palette_item = i;
+            }
+
+            ImGui::PushItemWidth(130.0f);
+            if (ImGui::Combo("##palette", &palette_item, "Original\0Sharp\0Black & White\0Autumn\0Soft\0Slime\0Frost\0Jade\0Sunset\0Custom 1\0Custom 2\0Custom 3\0Custom 4\0Custom 5\0\0", IM_ARRAYSIZE(palette_order)))
+            {
+                config_video.palette = palette_order[palette_item];
                 update_palette();
             }
             ImGui::PopItemWidth();
@@ -957,6 +994,11 @@ static void menu_video(void)
             ImGui::EndMenu();
         }
 
+        if (ImGui::MenuItem("Color Correction (GBC)", "", &config_video.color_correction))
+        {
+            emu_color_correction(config_video.color_correction);
+        }
+
         ImGui::Separator();
 
         if (ImGui::BeginMenu("Theme"))
@@ -980,6 +1022,36 @@ static void menu_video(void)
 
         ImGui::EndMenu();
     }
+}
+
+static void menu_video_monitor_controls(void)
+{
+    if (!ImGui::BeginMenu("LCD Controls"))
+        return;
+
+    config_Monitor& monitor = config_video.monitor;
+    ImGuiSliderFlags flags = ImGuiSliderFlags_AlwaysClamp;
+    float gamma = (float)monitor.gamma / 100.0f;
+
+    ImGui::PushItemWidth(250.0f);
+    ImGui::SliderInt("##monitor_brightness", &monitor.brightness, -100, 100, "Brightness = %d", flags);
+    ImGui::SliderInt("##monitor_contrast", &monitor.contrast, 50, 200, "Contrast = %d%%", flags);
+    ImGui::SliderInt("##monitor_saturation", &monitor.saturation, 0, 200, "Saturation = %d%%", flags);
+    ImGui::SliderInt("##monitor_hue", &monitor.hue, -60, 60, "Hue = %d", flags);
+
+    if (ImGui::SliderInt("##monitor_temperature", &monitor.temperature, 4000, 12000, "Temperature = %d K", flags))
+        monitor.temperature = ((monitor.temperature + 50) / 100) * 100;
+
+    if (ImGui::SliderFloat("##monitor_gamma", &gamma, 0.5f, 2.0f, "Gamma = %.2f", flags))
+        monitor.gamma = (int)((gamma * 100.0f) + 0.5f);
+
+    ImGui::PopItemWidth();
+    ImGui::Separator();
+
+    if (ImGui::MenuItem("Restore Defaults"))
+        monitor = config_monitor_defaults;
+
+    ImGui::EndMenu();
 }
 
 static void draw_background_color_menu(const char* label, int theme)
@@ -1212,6 +1284,20 @@ static void menu_input(void)
             ImGui::Text("Allow pressing, quickly alternating, or holding");
             ImGui::Text("both left and right or up and down directions.");
             ImGui::Text("This may cause movement glitches in certain games.");
+            ImGui::EndTooltip();
+        }
+
+        if (ImGui::MenuItem("Allow Shared Gamepads", "", &config_input.allow_shared_gamepads))
+        {
+            if (!config_input.allow_shared_gamepads)
+                gamepad_remove_duplicates();
+        }
+        if (ImGui::IsItemHovered())
+        {
+            ImGui::BeginTooltip();
+            ImGui::Text("Let one gamepad control several players at the same time.");
+            ImGui::Text("Choose it in the Device menu of each player.");
+            ImGui::Text("Players 2 to 4 are only used by Super Game Boy games.");
             ImGui::EndTooltip();
         }
 
@@ -1462,7 +1548,7 @@ static void menu_debug(void)
 
         ImGui::Separator();
 
-        if (ImGui::BeginMenu("MCP Server", config_debug.debug))
+        if (ImGui::BeginMenu("MCP Server"))
         {
             bool mcp_running = emu_mcp_is_running();
             int transport_mode = emu_mcp_get_transport_mode();
@@ -1517,13 +1603,18 @@ static void menu_debug(void)
 
         ImGui::Separator();
 
-        ImGui::MenuItem("Show Output Screen", "", &config_debug.show_screen, config_debug.debug);
-
-        if (ImGui::BeginMenu("Output Scale", config_debug.debug))
+        if (ImGui::BeginMenu("Debug Output Screen", config_debug.debug))
         {
-            ImGui::PushItemWidth(200.0f);
-            ImGui::SliderInt("##debug_scale", &config_debug.scale, 1, 10);
-            ImGui::PopItemWidth();
+            ImGui::MenuItem("Show Output Screen", "", &config_debug.show_screen, config_debug.debug);
+
+            if (ImGui::BeginMenu("Scale", config_debug.debug))
+            {
+                ImGui::PushItemWidth(200.0f);
+                ImGui::SliderInt("##debug_scale", &config_debug.scale, 1, 10);
+                ImGui::PopItemWidth();
+                ImGui::EndMenu();
+            }
+
             ImGui::EndMenu();
         }
 
@@ -1555,15 +1646,13 @@ static void menu_debug(void)
             ImGui::EndMenu();
         }
 
-        ImGui::MenuItem("Show PSG", "", &config_debug.show_psg, config_debug.debug);
-        ImGui::MenuItem("Show IO Map", "", &config_debug.show_io, config_debug.debug);
-
-        if (ImGui::BeginMenu("Link Cable", config_debug.debug))
+        if (ImGui::BeginMenu("Audio", config_debug.debug))
         {
-            ImGui::MenuItem("Show Hardware", "", &config_debug.show_link_cable);
-            ImGui::MenuItem("Show Transport", "", &config_debug.show_link_cable_transport);
+            ImGui::MenuItem("Show PSG", "", &config_debug.show_psg, config_debug.debug);
             ImGui::EndMenu();
         }
+
+        ImGui::MenuItem("Show IO Map", "", &config_debug.show_io, config_debug.debug);
 
         if (ImGui::BeginMenu("Super Game Boy", config_debug.debug && emu_get_core()->IsSGB()))
         {
@@ -1572,6 +1661,15 @@ static void menu_debug(void)
             ImGui::MenuItem("Show SGB Effective Palettes", "", &config_debug.show_sgb_palettes);
             ImGui::MenuItem("Show SGB System Palettes", "", &config_debug.show_sgb_system_palettes);
             ImGui::MenuItem("Show SGB Border Palettes", "", &config_debug.show_sgb_border_palettes);
+            ImGui::EndMenu();
+        }
+
+        ImGui::Separator();
+
+        if (ImGui::BeginMenu("Link Cable", config_debug.debug))
+        {
+            ImGui::MenuItem("Show Hardware", "", &config_debug.show_link_cable);
+            ImGui::MenuItem("Show Transport", "", &config_debug.show_link_cable_transport);
             ImGui::EndMenu();
         }
 
@@ -1594,14 +1692,30 @@ static void menu_debug(void)
 
         ImGui::Separator();
 
-        if (ImGui::BeginMenu("Font Size", config_debug.debug))
+        if (ImGui::BeginMenu("Font", config_debug.debug))
         {
-            ImGui::PushItemWidth(110.0f);
-            if (ImGui::Combo("##font", &config_debug.font_size, "Very Small\0Small\0Medium\0Large\0\0"))
+            if (ImGui::BeginMenu("Type"))
             {
-                gui_default_font = gui_default_fonts[config_debug.font_size];
+                ImGui::PushItemWidth(140.0f);
+                if (ImGui::Combo("##font_type", &config_debug.font_type, "ProggyForever\0ProggyClean\0\0"))
+                {
+                    gui_default_font = gui_default_fonts[config_debug.font_type][config_debug.font_size];
+                }
+                ImGui::PopItemWidth();
+                ImGui::EndMenu();
             }
-            ImGui::PopItemWidth();
+
+            if (ImGui::BeginMenu("Size"))
+            {
+                ImGui::PushItemWidth(110.0f);
+                if (ImGui::Combo("##font_size", &config_debug.font_size, "Small\0Medium\0Big\0Large\0\0"))
+                {
+                    gui_default_font = gui_default_fonts[config_debug.font_type][config_debug.font_size];
+                }
+                ImGui::PopItemWidth();
+                ImGui::EndMenu();
+            }
+
             ImGui::EndMenu();
         }
 
@@ -1938,6 +2052,7 @@ static void gamepad_device_selector(int player)
     items.reserve(4096);
     items.append("<None>");
     items.push_back('\0');
+    float text_width = ImGui::CalcTextSize("<None>").x;
 
     Gamepad_Detected_Info detected[max_detected_gamepads];
     int num_detected = gamepad_get_detected(detected, max_detected_gamepads);
@@ -1967,6 +2082,7 @@ static void gamepad_device_selector(int player)
 
         items.append(label);
         items.push_back('\0');
+        text_width = MAX(text_width, ImGui::CalcTextSize(label).x);
         count++;
     }
 
@@ -1975,11 +2091,15 @@ static void gamepad_device_selector(int player)
     char label[32];
     snprintf(label, sizeof(label), "##device_player%d", player + 1);
 
+    ImGui::PushItemWidth(text_width + (ImGui::GetStyle().FramePadding.x * 2.0f) + ImGui::GetFrameHeight());
+
     if (ImGui::Combo(label, &selected, items.c_str()))
     {
         SDL_JoystickID instance_id = id_map[selected];
         gamepad_assign(player, instance_id);
     }
+
+    ImGui::PopItemWidth();
 }
 
 static void draw_savestate_slot_info(int slot)

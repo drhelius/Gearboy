@@ -21,7 +21,8 @@
 #include "gearboy.h"
 #include "config.h"
 #include "gui.h"
-#include "gui_actions.h"
+#include "gui_filedialogs.h"
+#include "events.h"
 #include "gui_notifications.h"
 #include "utils.h"
 
@@ -251,7 +252,6 @@ void gamepad_remove(SDL_JoystickID instance_id)
                 SDL_CloseGamepad(gamepad_controller[i]);
                 gamepad_controller[i] = NULL;
                 Debug("Game controller %d disconnected from slot %d", instance_id, i);
-                break;
             }
         }
     }
@@ -297,7 +297,7 @@ void gamepad_assign(int slot, SDL_JoystickID instance_id)
         }
     }
 
-    if (other != -1)
+    if (other != -1 && !config_input.allow_shared_gamepads)
     {
         if (IsValidPointer(gamepad_controller[slot]))
         {
@@ -331,6 +331,26 @@ void gamepad_assign(int slot, SDL_JoystickID instance_id)
     Debug("Game controller %d assigned to Player %d", instance_id, slot + 1);
 }
 
+void gamepad_remove_duplicates(void)
+{
+    for (int i = 1; i < GEARBOY_MAX_GAMEPADS; i++)
+    {
+        if (!IsValidPointer(gamepad_controller[i]))
+            continue;
+
+        for (int j = 0; j < i; j++)
+        {
+            if (gamepad_controller[j] == gamepad_controller[i])
+            {
+                SDL_CloseGamepad(gamepad_controller[i]);
+                gamepad_controller[i] = NULL;
+                Debug("Player %d controller set to None, already used by Player %d", i + 1, j + 1);
+                break;
+            }
+        }
+    }
+}
+
 int gamepad_get_detected(Gamepad_Detected_Info* out_list, int max_count)
 {
     int gamepad_count = 0;
@@ -356,41 +376,23 @@ int gamepad_get_detected(Gamepad_Detected_Info* out_list, int max_count)
 void gamepad_check_shortcuts(int controller)
 {
     SDL_Gamepad* sdl_controller = gamepad_controller[controller];
-    if (!IsValidPointer(sdl_controller))
-        return;
 
     for (int i = 0; i < config_HotkeyIndex_COUNT; i++)
     {
-        int button_mapping = config_input_gamepad_shortcuts.gamepad_shortcuts[i];
-        if (button_mapping == SDL_GAMEPAD_BUTTON_INVALID)
+        int mapping = config_input_gamepad_shortcuts.gamepad_shortcuts[i];
+        bool pressed = (mapping != SDL_GAMEPAD_BUTTON_INVALID) && gamepad_get_button(sdl_controller, mapping);
+        bool& previous = gamepad_shortcut_prev[controller][i];
+
+        if (pressed == previous)
             continue;
 
-        bool button_pressed = gamepad_get_button(sdl_controller, button_mapping);
+        previous = pressed;
 
-        if (i == config_HotkeyIndex_Rewind)
-        {
-            if (button_pressed && !gamepad_shortcut_prev[controller][i])
-                gui_action_rewind_pressed();
-            else if (!button_pressed && gamepad_shortcut_prev[controller][i])
-                gui_action_rewind_released();
-
-            gamepad_shortcut_prev[controller][i] = button_pressed;
+        if (pressed && (gui_in_use || gui_file_dialog_is_active() || !SDL_GetKeyboardFocus() ||
+            ImGui::GetIO().WantCaptureKeyboard))
             continue;
-        }
 
-        if (button_pressed && !gamepad_shortcut_prev[controller][i])
-        {
-            for (int j = 0; j < GUI_HOTKEY_MAP_COUNT; j++)
-            {
-                if (gui_hotkey_map[j].config_index == i)
-                {
-                    gui_shortcut(gui_hotkey_map[j].shortcut);
-                    break;
-                }
-            }
-        }
-
-        gamepad_shortcut_prev[controller][i] = button_pressed;
+        events_set_shortcut(controller, i, pressed);
     }
 }
 

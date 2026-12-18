@@ -30,11 +30,11 @@ Don't hesitate to report bugs or ask for new features by [opening an issue](http
     <tr>
       <td rowspan="2"><strong>Windows</strong></td>
       <td>Desktop x64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.20/Gearboy-3.8.20-desktop-windows-x64.zip">Gearboy-3.8.20-desktop-windows-x64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.23/Gearboy-3.8.23-desktop-windows-x64.zip">Gearboy-3.8.23-desktop-windows-x64.zip</a></td>
     </tr>
     <tr>
       <td>Desktop ARM64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.20/Gearboy-3.8.20-desktop-windows-arm64.zip">Gearboy-3.8.20-desktop-windows-arm64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.23/Gearboy-3.8.23-desktop-windows-arm64.zip">Gearboy-3.8.23-desktop-windows-arm64.zip</a></td>
     </tr>
     <tr>
       <td rowspan="3"><strong>macOS</strong></td>
@@ -43,11 +43,11 @@ Don't hesitate to report bugs or ask for new features by [opening an issue](http
     </tr>
     <tr>
       <td>Desktop Apple Silicon</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.20/Gearboy-3.8.20-desktop-macos-arm64.zip">Gearboy-3.8.20-desktop-macos-arm64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.23/Gearboy-3.8.23-desktop-macos-arm64.zip">Gearboy-3.8.23-desktop-macos-arm64.zip</a></td>
     </tr>
     <tr>
       <td>Desktop Intel</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.20/Gearboy-3.8.20-desktop-macos-intel.zip">Gearboy-3.8.20-desktop-macos-intel.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.23/Gearboy-3.8.23-desktop-macos-intel.zip">Gearboy-3.8.23-desktop-macos-intel.zip</a></td>
     </tr>
     <tr>
       <td rowspan="6"><strong>Linux</strong></td>
@@ -60,19 +60,19 @@ Don't hesitate to report bugs or ask for new features by [opening an issue](http
     </tr>
     <tr>
       <td>Desktop Ubuntu 26.04 x64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.20/Gearboy-3.8.20-desktop-ubuntu26.04-x64.zip">Gearboy-3.8.20-desktop-ubuntu26.04-x64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.23/Gearboy-3.8.23-desktop-ubuntu26.04-x64.zip">Gearboy-3.8.23-desktop-ubuntu26.04-x64.zip</a></td>
     </tr>
     <tr>
       <td>Desktop Ubuntu 26.04 ARM64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.20/Gearboy-3.8.20-desktop-ubuntu26.04-arm64.zip">Gearboy-3.8.20-desktop-ubuntu26.04-arm64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.23/Gearboy-3.8.23-desktop-ubuntu26.04-arm64.zip">Gearboy-3.8.23-desktop-ubuntu26.04-arm64.zip</a></td>
     </tr>
     <tr>
       <td>Desktop Ubuntu 24.04 x64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.20/Gearboy-3.8.20-desktop-ubuntu24.04-x64.zip">Gearboy-3.8.20-desktop-ubuntu24.04-x64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.23/Gearboy-3.8.23-desktop-ubuntu24.04-x64.zip">Gearboy-3.8.23-desktop-ubuntu24.04-x64.zip</a></td>
     </tr>
     <tr>
       <td>Desktop Ubuntu 24.04 ARM64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.20/Gearboy-3.8.20-desktop-ubuntu24.04-arm64.zip">Gearboy-3.8.20-desktop-ubuntu24.04-arm64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.23/Gearboy-3.8.23-desktop-ubuntu24.04-arm64.zip">Gearboy-3.8.23-desktop-ubuntu24.04-arm64.zip</a></td>
     </tr>
     <tr>
       <td><strong>MCPB</strong></td>
@@ -114,7 +114,7 @@ Don't hesitate to report bugs or ask for new features by [opening an issue](http
 - *Game Genie* and *GameShark* cheat support, with RetroArch `.cht` import.
 - VGM recorder.
 - Supported platforms (standalone): Windows, Linux, BSD and macOS.
-- Supported platforms (libretro): Windows, Linux, macOS, Raspberry Pi, Android, iOS, tvOS, webOS, PlayStation Vita, PlayStation 3, Nintendo 3DS, Nintendo GameCube, Nintendo Wii, Nintendo WiiU, Nintendo Switch, Emscripten, Classic Mini systems (NES, SNES, C64, ...), OpenDingux, RetroFW and QNX.
+- Supported platforms (libretro): Windows, Linux, macOS, Raspberry Pi, Android, iOS, tvOS, webOS, PlayStation Vita, PlayStation 3, Nintendo 3DS, Nintendo GameCube, Nintendo Wii, Nintendo WiiU, Nintendo Switch, Nintendo Switch 2, Emscripten, Classic Mini systems (NES, SNES, C64, ...), OpenDingux, RetroFW and QNX.
 - Full debugger with just-in-time disassembler, CPU breakpoints, memory access breakpoints, code navigation (goto address, JP JR and CALL double clicking), debug symbols, automatic labels, memory editor, trace logger, IO inspector and VRAM viewer including tiles, sprites, backgrounds and palettes.
 - MCP server for AI-assisted debugging with Claude Code, Codex and similar, exposing tools for execution control, memory inspection, hardware status, rewind and more.
 - Windows, Linux and macOS *Portable Mode*.
@@ -153,6 +153,7 @@ Options:
       --mcp-stdio             Auto-start MCP server with stdio transport
       --mcp-http              Auto-start MCP server with HTTP transport
       --mcp-router            Enable compact MCP tool routing
+      --mcp-pretty            Indent MCP tool results as readable JSON
       --mcp-http-address A    HTTP bind address (default: 127.0.0.1)
       --mcp-http-port N       HTTP port for MCP server (default: 7777)
       --link-cable-join N     Join local link cable session 1-255
@@ -176,6 +177,8 @@ Gearboy provides [Agent Skills](https://agentskills.io/) that teach AI assistant
 - **[gearboy-romhacking](skills/gearboy-romhacking/SKILL.md)** — Cheat creation, memory searching, ROM data modification, text translation, and game patching.
 
 Install with `npx skills add drhelius/gearboy`. See the [skills README](skills/README.md) for details.
+
+To install the skills together with the MCP server in Claude Code, Codex or GitHub Copilot CLI, use the [Gearboy plugin](MCP_README.md#plugin).
 
 ## Build Instructions
 
@@ -298,4 +301,6 @@ Thank you to all the people who have already contributed to Gearboy!
 
 ## License
 
-Gearboy is licensed under the GNU General Public License v3.0 License, see [LICENSE](LICENSE) for more information.
+Gearboy is licensed under the [GNU General Public License, version 3 or later](LICENSE).
+
+See [Third-party software and assets](THIRD_PARTY.md) for copyright and license information.

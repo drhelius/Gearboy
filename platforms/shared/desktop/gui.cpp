@@ -19,6 +19,7 @@
 
 #include <math.h>
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "implot.h"
 #include "fonts/RobotoMedium.h"
 #include "fonts/MaterialIcons.h"
@@ -46,6 +47,9 @@
 static bool error_window_active = false;
 static char error_message[4096] = "";
 static bool loading_rom_active = false;
+static gui_RomLoadMode rom_load_mode = gui_RomLoadNoAutoState;
+static u64 rom_start_frame = 0;
+static bool waiting_for_bootrom = false;
 static int pending_state_slot = 0;
 static std::string pending_state_path;
 static char loading_rom_path[4096] = "";
@@ -57,9 +61,9 @@ static void show_error_window(void);
 static void show_loading_popup(void);
 static void select_save_slot(int slot);
 static bool finish_loading_rom(void);
+static void save_auto_state(void);
 static void load_pending_state(void);
 static void update_window_visibility_padding(void);
-static ImVec2 snap_to_physical_pixel(const ImVec2& pos);
 static void set_style(void);
 static void set_style_light(ImGuiStyle& style);
 static void set_style_dark(ImGuiStyle& style);
@@ -103,7 +107,10 @@ bool gui_init(void)
     for (int i = 0; i < 4; i++)
     {
         font_cfg.SizePixels = (13.0f + (i * 3));
-        gui_default_fonts[i] = io.Fonts->AddFontDefault(&font_cfg);
+        font_cfg.GlyphMinAdvanceX = font_cfg.SizePixels * 7.0f / 13.0f;
+        font_cfg.GlyphMaxAdvanceX = font_cfg.GlyphMinAdvanceX;
+        gui_default_fonts[0][i] = io.Fonts->AddFontDefaultVector(&font_cfg);
+        gui_default_fonts[1][i] = io.Fonts->AddFontDefaultBitmap(&font_cfg);
     }
 
     gui_apply_settings();
@@ -124,7 +131,7 @@ bool gui_init(void)
 
 void gui_apply_settings(void)
 {
-    gui_default_font = gui_default_fonts[config_debug.font_size];
+    gui_default_font = gui_default_fonts[config_debug.font_type][config_debug.font_size];
     set_style();
 
     emu_audio_sync = config_audio.sync;
@@ -152,6 +159,7 @@ void gui_apply_settings(void)
 
 void gui_destroy(void)
 {
+    save_auto_state();
     gui_debug_auto_save_settings();
     gui_debug_destroy();
     ImPlot::DestroyContext();
@@ -160,6 +168,12 @@ void gui_destroy(void)
 
 void gui_render(void)
 {
+    if (waiting_for_bootrom && !emu_is_empty() && !emu_get_core()->GetMemory()->IsBootromRegistryEnabled())
+    {
+        waiting_for_bootrom = false;
+        load_pending_state();
+    }
+
     ImGui::NewFrame();
 
     update_window_visibility_padding();
@@ -214,7 +228,7 @@ void gui_shortcut(gui_ShortCutEvent event)
         config_audio.enable = !config_audio.enable;
         emu_audio_mute(!config_audio.enable);
         gui_notify(gui_NotificationInfo, config_audio.enable ? ICON_MD_VOLUME_UP : ICON_MD_VOLUME_OFF,
-            config_audio.enable ? "Audio unmuted" : "Audio muted", NULL, "mute", 1500);
+            config_audio.enable ? "Audio unmuted" : "Audio muted", NULL, "mute", gui_NotificationDurationShort);
         break;
     case gui_ShortcutSaveState:
         gui_action_save_state(NULL);
@@ -252,7 +266,7 @@ void gui_shortcut(gui_ShortCutEvent event)
     case gui_ShortcutCaptureMouse:
         config_emulator.capture_mouse = !config_emulator.capture_mouse;
         gui_notify(gui_NotificationInfo, ICON_MD_MOUSE,
-            config_emulator.capture_mouse ? "Mouse captured" : "Mouse released", NULL, "mouse", 1500);
+            config_emulator.capture_mouse ? "Mouse captured" : "Mouse released", NULL, "mouse", gui_NotificationDurationShort);
         break;
     case gui_ShortcutDebugStepOver:
         if (config_debug.debug)
@@ -312,10 +326,15 @@ void gui_shortcut(gui_ShortCutEvent event)
     }
 }
 
-bool gui_load_rom(const char* path, const char* symbol_path)
+bool gui_load_rom(const char* path, const char* symbol_path, gui_RomLoadMode mode)
 {
     if (loading_rom_active)
         return false;
+
+    save_auto_state();
+    rom_load_mode = config_debug.debug ? gui_RomLoadNoAutoState : mode;
+    rom_start_frame = emu_video_frame_counter;
+    waiting_for_bootrom = false;
 
     gui_debug_auto_save_settings();
     config_push_recent_media(path);
@@ -383,6 +402,21 @@ void gui_center_next_window(void)
 {
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+}
+
+bool gui_has_open_window(void)
+{
+    ImGuiContext* context = ImGui::GetCurrentContext();
+
+    for (int i = 0; i < context->Windows.Size; i++)
+    {
+        ImGuiWindow* window = context->Windows[i];
+
+        if (window->Active && (window->Flags & ImGuiWindowFlags_NoTitleBar) == 0)
+            return true;
+    }
+
+    return false;
 }
 
 void gui_set_style(void)
@@ -630,7 +664,7 @@ static void main_window(void)
 
     ImVec2 image_size(image_w, image_h);
     ImVec2 layout_max = ImGui::GetCursorScreenPos() + image_size;
-    ImVec2 image_min = snap_to_physical_pixel(ImGui::GetCursorScreenPos());
+    ImVec2 image_min = gui_snap_to_physical_pixel(ImGui::GetCursorScreenPos());
     ImVec2 image_max = image_min + image_size;
 
     ImGui::Dummy(image_size);
@@ -665,7 +699,7 @@ static void main_window(void)
     ImGui::PopStyleVar();
 }
 
-static ImVec2 snap_to_physical_pixel(const ImVec2& pos)
+ImVec2 gui_snap_to_physical_pixel(const ImVec2& pos)
 {
     ImGuiViewport* viewport = ImGui::GetWindowViewport();
     ImVec2 scale = viewport->FramebufferScale;
@@ -734,7 +768,7 @@ static void select_save_slot(int slot)
 
     char message[32];
     snprintf(message, sizeof(message), "Save slot %d selected", slot + 1);
-    gui_notify(gui_NotificationInfo, ICON_MD_SAVE, message, NULL, "slot", 1500);
+    gui_notify(gui_NotificationInfo, ICON_MD_SAVE, message, NULL, "slot", gui_NotificationDurationShort);
 }
 
 static bool finish_loading_rom(void)
@@ -755,7 +789,7 @@ static bool finish_loading_rom(void)
 
     gui_debug_auto_load_settings();
 
-    if (config_emulator.start_paused)
+    if (emu_get_start_paused() && !config_debug.debug)
     {
         emu_pause();
 
@@ -779,12 +813,29 @@ static bool finish_loading_rom(void)
     return true;
 }
 
+static void save_auto_state(void)
+{
+    if (!config_emulator.auto_save_state || rom_load_mode == gui_RomLoadNoAutoState ||
+        emu_video_frame_counter == rom_start_frame || emu_is_empty() || emu_get_core()->GetMemory()->IsBootromRegistryEnabled())
+        return;
+
+    if (!emu_save_state_slot(0))
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GEARBOY_TITLE, "Unable to save auto state", application_sdl_window);
+}
+
 static void load_pending_state(void)
 {
     if (!pending_state_path.empty())
         gui_action_load_state(pending_state_path.c_str());
     else if (pending_state_slot > 0)
         gui_action_load_state_slot(pending_state_slot);
+    else if (config_emulator.auto_load_state && rom_load_mode == gui_RomLoadNormal && !emu_link_cable_is_active())
+    {
+        if (!emu_is_empty() && emu_get_core()->GetMemory()->IsBootromRegistryEnabled())
+            waiting_for_bootrom = true;
+        else if (emu_load_state_slot(0))
+            gui_notify(gui_NotificationSuccess, ICON_MD_RESTORE, "Auto state loaded");
+    }
 
     pending_state_slot = 0;
     pending_state_path.clear();

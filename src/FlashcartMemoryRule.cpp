@@ -333,5 +333,9 @@ void FlashcartMemoryRule::LoadState(std::istream& stream, u32)
     stream.read(reinterpret_cast<char*> (&m_CurrentROM0Address), sizeof(m_CurrentROM0Address));
     stream.read(reinterpret_cast<char*> (&m_CurrentROMAddress), sizeof(m_CurrentROMAddress));
     stream.read(reinterpret_cast<char*> (&m_CurrentRAMAddress), sizeof(m_CurrentRAMAddress));
+
+    if ((m_iRAMBytesSize < 0) || (m_iRAMBytesSize > m_iRAMBanksSize))
+        m_iRAMBytesSize = GetRAMBytesSize();
+
     UpdateBanks();
 }

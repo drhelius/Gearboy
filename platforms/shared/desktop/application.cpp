@@ -42,8 +42,20 @@
 #define WINDOW_TITLE GEARBOY_TITLE " " GEARBOY_VERSION
 #endif
 
+enum Init_Stage
+{
+    Init_None = 0,
+    Init_SDL,
+    Init_Gamepad,
+    Init_Emulator,
+    Init_GUI,
+    Init_ImGui,
+    Init_Renderer
+};
+
+static Init_Stage init_stage = Init_None;
 static bool running = true;
-static bool paused_when_focus_lost = false;
+static bool paused_by_focus_loss = false;
 static bool window_settings_pending = false;
 static bool window_resizable = true;
 static Uint64 mouse_last_motion_time = 0;
@@ -97,8 +109,11 @@ int application_init(const ApplicationParams& params)
     if (!sdl_init())
     {
         Error("Failed to initialize SDL");
+        sdl_destroy();
         return 1;
     }
+
+    init_stage = Init_SDL;
 
     if (!gamepad_init())
     {
@@ -106,11 +121,15 @@ int application_init(const ApplicationParams& params)
         return 2;
     }
 
+    init_stage = Init_Gamepad;
+
     if (!emu_init())
     {
         Error("Failed to initialize emulator");
         return 3;
     }
+
+    init_stage = Init_Emulator;
 
     if (!gui_init())
     {
@@ -118,17 +137,23 @@ int application_init(const ApplicationParams& params)
         return 4;
     }
 
+    init_stage = Init_GUI;
+
     if (!ImGui_ImplSDL3_InitForOpenGL(application_sdl_window, display_gl_context))
     {
         Error("Failed to initialize ImGui for SDL3");
         return 5;
     }
 
+    init_stage = Init_ImGui;
+
     if (!ogl_renderer_init())
     {
         Error("Failed to initialize renderer");
         return 6;
     }
+
+    init_stage = Init_Renderer;
 
     application_apply_settings();
 
@@ -160,7 +185,6 @@ int application_init(const ApplicationParams& params)
             Log("Auto-starting MCP server (mode: stdio)...");
         else
             Log("Auto-starting MCP server (mode: http, address: %s, port: %d)...", mcp_http_address, params.mcp_tcp_port);
-        config_debug.debug = true;
         emu_mcp_set_transport(params.mcp_mode, params.mcp_tcp_port, mcp_http_address);
         emu_mcp_start();
     }
@@ -180,7 +204,7 @@ void application_apply_settings(void)
     else
         SDL_DisableScreenSaver();
 
-    paused_when_focus_lost = false;
+    paused_by_focus_loss = false;
     window_settings_pending = !config_emulator.fullscreen;
     bool was_fullscreen = (SDL_GetWindowFlags(application_sdl_window) & SDL_WINDOW_FULLSCREEN) != 0;
     application_trigger_fullscreen(config_emulator.fullscreen);
@@ -195,16 +219,28 @@ void application_apply_settings(void)
 void application_destroy(void)
 {
 #if defined(__APPLE__)
-    macos_remove_dock_menu();
+    if (init_stage >= Init_SDL)
+        macos_remove_dock_menu();
 #endif
 
-    save_window_size();
-    ogl_renderer_destroy();
-    ImGui_ImplSDL3_Shutdown();
-    gui_destroy();
-    emu_destroy();
-    gamepad_destroy();
-    sdl_destroy();
+    if (init_stage == Init_Renderer)
+    {
+        save_window_size();
+        ogl_renderer_destroy();
+    }
+
+    if (init_stage >= Init_ImGui)
+        ImGui_ImplSDL3_Shutdown();
+    if (init_stage >= Init_GUI)
+        gui_destroy();
+    if (init_stage >= Init_Emulator)
+        emu_destroy();
+    if (init_stage >= Init_Gamepad)
+        gamepad_destroy();
+    if (init_stage >= Init_SDL)
+        sdl_destroy();
+
+    init_stage = Init_None;
     single_instance_destroy();
 }
 
@@ -428,8 +464,11 @@ static bool sdl_init(void)
         return false;
     }
 
-    SDL_GL_MakeCurrent(application_sdl_window, display_gl_context);
-    SDL_ERROR("SDL_GL_MakeCurrent");
+    if (!SDL_GL_MakeCurrent(application_sdl_window, display_gl_context))
+    {
+        SDL_ERROR("SDL_GL_MakeCurrent");
+        return false;
+    }
 
 #if defined(__APPLE__)
     void* nswindow = (void*)SDL_GetPointerProperty(SDL_GetWindowProperties(application_sdl_window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);
@@ -456,8 +495,13 @@ static bool sdl_init(void)
 
 static void sdl_destroy(void)
 {
-    SDL_GL_DestroyContext(display_gl_context);
-    SDL_DestroyWindow(application_sdl_window);
+    if (display_gl_context)
+        SDL_GL_DestroyContext(display_gl_context);
+    if (application_sdl_window)
+        SDL_DestroyWindow(application_sdl_window);
+
+    display_gl_context = NULL;
+    application_sdl_window = NULL;
     SDL_Quit();
 }
 
@@ -480,7 +524,7 @@ static bool is_captured_mouse_event(const SDL_Event* event)
 
 static void handle_mouse_cursor(void)
 {
-    if (!config_debug.debug && gui_main_window_hovered)
+    if (!config_debug.debug && gui_main_window_hovered && !gui_has_open_window())
         ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     else if (!config_debug.debug && config_emulator.fullscreen && !config_emulator.always_show_menu)
     {
@@ -563,13 +607,15 @@ static void sdl_events(void)
             if (!file_dialog_active && !is_captured_mouse_event(&event))
                 ImGui_ImplSDL3_ProcessEvent(&event);
 
-            if (!file_dialog_active && !ImGui::GetIO().WantCaptureKeyboard)
+            if ((event.type == SDL_EVENT_KEY_UP) || (!file_dialog_active && !ImGui::GetIO().WantCaptureKeyboard))
                 events_shortcuts(&event);
 
             if (!file_dialog_active)
                 events_handle_emu_event(&event);
         }
     }
+
+    gamepad_check_shortcuts(0);
 }
 
 static void sdl_events_quit(const SDL_Event* event)
@@ -601,16 +647,18 @@ static void sdl_events_app(const SDL_Event* event)
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
         {
             display_use_vsync_if_enabled();
-            if (config_emulator.pause_when_inactive && !emu_mcp_is_running() && !paused_when_focus_lost)
+            if (config_emulator.pause_when_inactive && !emu_mcp_is_running() && paused_by_focus_loss)
                 emu_resume();
+            paused_by_focus_loss = false;
             break;
         }
         case SDL_EVENT_WINDOW_FOCUS_LOST:
         {
+            events_release_rewind();
             display_disable_vsync();
             if (config_emulator.pause_when_inactive && !emu_link_cable_is_active() && !emu_mcp_is_running())
             {
-                paused_when_focus_lost = emu_is_paused();
+                paused_by_focus_loss = !emu_is_paused();
                 emu_pause();
             }
             break;

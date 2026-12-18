@@ -33,6 +33,13 @@
     #define EXTERN extern
 #endif
 
+enum gui_RomLoadMode
+{
+    gui_RomLoadNormal,
+    gui_RomLoadReload,
+    gui_RomLoadNoAutoState
+};
+
 enum gui_ShortCutEvent
 {
     gui_ShortcutOpenROM = 0,
@@ -111,7 +118,7 @@ const gui_HotkeyMapping gui_hotkey_map[GUI_HOTKEY_MAP_COUNT] = {
 EXTERN bool gui_in_use;
 EXTERN bool gui_main_window_hovered;
 EXTERN ImFont* gui_default_font;
-EXTERN ImFont* gui_default_fonts[4];
+EXTERN ImFont* gui_default_fonts[2][4];
 EXTERN ImFont* gui_roboto_font;
 EXTERN ImFont* gui_material_icons_font;
 EXTERN int gui_main_window_width;
@@ -130,13 +137,15 @@ EXTERN void gui_apply_settings(void);
 EXTERN void gui_destroy(void);
 EXTERN void gui_render(void);
 EXTERN void gui_shortcut(gui_ShortCutEvent event);
-EXTERN bool gui_load_rom(const char* path, const char* symbol_path = NULL);
+EXTERN bool gui_load_rom(const char* path, const char* symbol_path = NULL, gui_RomLoadMode mode = gui_RomLoadNormal);
 EXTERN bool gui_is_rom_loading(void);
 EXTERN bool gui_finish_loading_rom(void);
 EXTERN void gui_load_state_after_media(int slot, const char* path);
 EXTERN void gui_set_style(void);
 EXTERN void gui_set_error_message(const char* message);
 EXTERN void gui_center_next_window(void);
+EXTERN ImVec2 gui_snap_to_physical_pixel(const ImVec2& pos);
+EXTERN bool gui_has_open_window(void);
 Cartridge::CartridgeTypes gui_get_mbc(int index);
 
 #undef GUI_IMPORT

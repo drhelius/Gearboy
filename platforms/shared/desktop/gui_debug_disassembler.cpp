@@ -1078,6 +1078,9 @@ static void add_symbol(const char* line)
     u16 bank_value = 0;
     if (parse_hex_string(bank_str.c_str(), bank_str.length(), &bank_value))
     {
+        if (bank_value >= 0x100)
+            return;
+
         u16 address_value = 0;
         if (parse_hex_string(addr_str.c_str(), addr_str.length(), &address_value))
         {
@@ -1957,7 +1960,7 @@ static void add_symbol_popup(void)
         static bool symbol_modified = false;
 
         if (!symbol_modified && selected_address >= 0 && selected_bank >= 0)
-            snprintf(address, 8, "%02X:%04X", selected_bank, selected_address);
+            snprintf(address, 8, "%02X:%04X", (u8)selected_bank, (u16)selected_address);
 
         ImGui::Text("Name:");
         ImGui::PushItemWidth(200);ImGui::SetItemDefaultFocus();

@@ -128,37 +128,75 @@ static bool MemoryAreaContainsDisplayAddress(const MemoryAreaInfo& info, u32 dis
 
 void DebugAdapter::Pause()
 {
+    emu_debug_enable();
     emu_debug_break();
 }
 
 void DebugAdapter::Resume()
 {
-    emu_debug_continue();
+    if (config_debug.debug)
+        emu_debug_continue();
+    else
+        emu_resume();
 }
 
 void DebugAdapter::StepInto()
 {
+    emu_debug_enable();
     emu_debug_step_into();
 }
 
 void DebugAdapter::StepOver()
 {
+    emu_debug_enable();
     emu_debug_step_over();
 }
 
 void DebugAdapter::StepOut()
 {
+    emu_debug_enable();
     emu_debug_step_out();
 }
 
 void DebugAdapter::StepFrame(int frames)
 {
+    emu_debug_enable();
     emu_debug_step_frames(frames);
 }
 
-void DebugAdapter::Reset()
+json DebugAdapter::Reset(const json& stop_at_start)
 {
+    OverrideStart(stop_at_start);
+    emu_resume();
     emu_reset(config_emulator.force_dmg, gui_get_mbc(config_emulator.mbc), config_emulator.force_gba);
+
+    if (emu_get_start_paused() && !config_debug.debug)
+        emu_pause();
+
+    json result = {{"success", true}};
+    FinishStart(stop_at_start, result);
+    return result;
+}
+
+void DebugAdapter::OverrideStart(const json& stop_at_start)
+{
+    if (!stop_at_start.is_boolean())
+        return;
+
+    emu_debug_override_start(stop_at_start.get<bool>());
+}
+
+void DebugAdapter::FinishStart(const json& stop_at_start, json& result)
+{
+    emu_debug_clear_start_override();
+
+    if (result.contains("error"))
+        return;
+
+    if (stop_at_start.is_boolean() && config_debug.debug)
+        emu_resume();
+
+    result["paused"] = emu_is_debug_idle() || emu_is_paused();
 }
 
 json DebugAdapter::GetDebugStatus()
@@ -171,7 +209,7 @@ json DebugAdapter::GetDebugStatus()
         return result;
     }
 
-    bool is_paused = emu_is_debug_idle();
+    bool is_paused = emu_is_debug_idle() || emu_is_paused();
 
     result["paused"] = is_paused;
 
@@ -203,14 +241,15 @@ void DebugAdapter::SetBreakpoint(u16 address, int type, bool read, bool write, b
     char buffer[16];
     snprintf(buffer, sizeof(buffer), "%04X", address);
 
+    bool added;
+
     if (type == Processor::GB_BREAKPOINT_TYPE_ROMRAM && execute && !read && !write)
-    {
-        cpu->AddBreakpoint(address);
-    }
+        added = cpu->AddBreakpoint(address);
     else
-    {
-        cpu->AddBreakpoint(type, buffer, read, write, execute);
-    }
+        added = cpu->AddBreakpoint(type, buffer, read, write, execute);
+
+    if (added)
+        emu_debug_enable();
 }
 
 void DebugAdapter::SetBreakpointRange(u16 start_address, u16 end_address, int type, bool read, bool write, bool execute)
@@ -220,7 +259,8 @@ void DebugAdapter::SetBreakpointRange(u16 start_address, u16 end_address, int ty
     char buffer[16];
     snprintf(buffer, sizeof(buffer), "%04X-%04X", start_address, end_address);
 
-    cpu->AddBreakpoint(type, buffer, read, write, execute);
+    if (cpu->AddBreakpoint(type, buffer, read, write, execute))
+        emu_debug_enable();
 }
 
 void DebugAdapter::ClearBreakpointByAddress(u16 address, int type, u16 end_address)
@@ -331,9 +371,9 @@ std::vector<u8> DebugAdapter::ReadMemoryArea(int area, u32 offset, size_t size)
     if (info.data == NULL || offset >= info.size)
         return result;
 
-    u32 bytes_to_read = (u32)size;
-    if (offset + bytes_to_read > info.size)
-        bytes_to_read = info.size - offset;
+    u32 bytes_to_read = info.size - offset;
+    if (size < bytes_to_read)
+        bytes_to_read = (u32)size;
 
     for (u32 i = 0; i < bytes_to_read; i++)
     {
@@ -1551,7 +1591,7 @@ json DebugAdapter::StartLoadMedia(const std::string& file_path)
         return result;
     }
 
-    if (!gui_load_rom(file_path.c_str()))
+    if (!gui_load_rom(file_path.c_str(), NULL, gui_RomLoadNoAutoState))
     {
         result["error"] = "Another media load is already in progress";
         Log("[MCP] LoadMedia failed: load already in progress");
@@ -2083,6 +2123,7 @@ json DebugAdapter::RunToAddress(u16 address)
         return result;
     }
 
+    emu_debug_enable();
     gui_debug_runto_address(address);
 
     result["success"] = true;
@@ -3207,11 +3248,7 @@ json DebugAdapter::SetProfiler(const std::string& action)
 
     if (action == "start")
     {
-        if (!config_debug.debug)
-        {
-            config_debug.debug = true;
-            emu_debug_continue();
-        }
+        emu_debug_enable();
         gui_debug_profiler_show(true);
     }
     else if (action == "stop")

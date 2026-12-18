@@ -1,6 +1,7 @@
 [Preset]
 Name=Ghosting
 Passes=1
+Variants=2
 
 [Pass0]
 Path=ghosting.glsl
@@ -24,3 +25,11 @@ Label=Frame Blend
 Min=0.0
 Max=1.0
 Step=0.05
+
+[Variant0]
+Name=Default
+
+[Variant1]
+Name=Mix Frames
+Trails=0.0
+FrameBlend=1.0
