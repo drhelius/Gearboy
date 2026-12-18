@@ -1,7 +1,7 @@
 /*
  * Gearboy - Nintendo Game Boy Emulator
  * Copyright (C) 2012  Ignacio Sanchez
- * Copyright (C) 2026  Nolan Baker
+ * Copyright (C) 2026  Nolan Baker (Q*Bert Reynolds)
 
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -27,42 +27,6 @@
 enum PS2_ScanCode
 {
     PS2_SCANCODE_UNKNOWN = 0x00,
-    PS2_SCANCODE_A = 0x1C,
-    PS2_SCANCODE_B = 0x32,
-    PS2_SCANCODE_C = 0x21,
-    PS2_SCANCODE_D = 0x23,
-    PS2_SCANCODE_E = 0x24,
-    PS2_SCANCODE_F = 0x2B,
-    PS2_SCANCODE_G = 0x34,
-    PS2_SCANCODE_H = 0x33,
-    PS2_SCANCODE_I = 0x43,
-    PS2_SCANCODE_J = 0x3B,
-    PS2_SCANCODE_K = 0x42,
-    PS2_SCANCODE_L = 0x4B,
-    PS2_SCANCODE_M = 0x3A,
-    PS2_SCANCODE_N = 0x31,
-    PS2_SCANCODE_O = 0x44,
-    PS2_SCANCODE_P = 0x4D,
-    PS2_SCANCODE_Q = 0x15,
-    PS2_SCANCODE_R = 0x2D,
-    PS2_SCANCODE_S = 0x1B,
-    PS2_SCANCODE_T = 0x2C,
-    PS2_SCANCODE_U = 0x3C,
-    PS2_SCANCODE_V = 0x2A,
-    PS2_SCANCODE_W = 0x1D,
-    PS2_SCANCODE_X = 0x22,
-    PS2_SCANCODE_Y = 0x35,
-    PS2_SCANCODE_Z = 0x1A,
-    PS2_SCANCODE_1 = 0x16,
-    PS2_SCANCODE_2 = 0x1E,
-    PS2_SCANCODE_3 = 0x26,
-    PS2_SCANCODE_4 = 0x25,
-    PS2_SCANCODE_5 = 0x2E,
-    PS2_SCANCODE_6 = 0x36,
-    PS2_SCANCODE_7 = 0x3D,
-    PS2_SCANCODE_8 = 0x3E,
-    PS2_SCANCODE_9 = 0x46,
-    PS2_SCANCODE_0 = 0x45,
     PS2_SCANCODE_ESCAPE = 0x76,
     PS2_SCANCODE_GRAVE = 0x0E,
     PS2_SCANCODE_MINUS = 0x4E,
@@ -83,18 +47,6 @@ enum PS2_ScanCode
     PS2_SCANCODE_COMMA = 0x41,
     PS2_SCANCODE_PERIOD = 0x49,
     PS2_SCANCODE_SLASH = 0x4A,
-    PS2_SCANCODE_F1 = 0x05,
-    PS2_SCANCODE_F2 = 0x06,
-    PS2_SCANCODE_F3 = 0x04,
-    PS2_SCANCODE_F4 = 0x0C,
-    PS2_SCANCODE_F5 = 0x03,
-    PS2_SCANCODE_F6 = 0x0B,
-    PS2_SCANCODE_F7 = 0x83,
-    PS2_SCANCODE_F8 = 0x0A,
-    PS2_SCANCODE_F9 = 0x01,
-    PS2_SCANCODE_F10 = 0x09,
-    PS2_SCANCODE_F11 = 0x78,
-    PS2_SCANCODE_F12 = 0x07,
     PS2_SCANCODE_CAPSLOCK = 0x58,
     PS2_SCANCODE_SCROLLLOCK = 0x7E,
     PS2_SCANCODE_NUMLOCK = 0x77,
@@ -102,16 +54,6 @@ enum PS2_ScanCode
     PS2_SCANCODE_DOWN = 0xE072,
     PS2_SCANCODE_LEFT = 0xE06B,
     PS2_SCANCODE_RIGHT = 0xE074,
-    PS2_SCANCODE_KP_0 = 0x70,
-    PS2_SCANCODE_KP_1 = 0x69,
-    PS2_SCANCODE_KP_2 = 0x72,
-    PS2_SCANCODE_KP_3 = 0x7A,
-    PS2_SCANCODE_KP_4 = 0x6B,
-    PS2_SCANCODE_KP_5 = 0x73,
-    PS2_SCANCODE_KP_6 = 0x74,
-    PS2_SCANCODE_KP_7 = 0x6C,
-    PS2_SCANCODE_KP_8 = 0x75,
-    PS2_SCANCODE_KP_9 = 0x7D,
     PS2_SCANCODE_KP_PERIOD = 0x71,
     PS2_SCANCODE_KP_DIVIDE = 0xE04A,
     PS2_SCANCODE_KP_MULTIPLY = 0x7C,
@@ -132,6 +74,27 @@ enum PS2_ScanCode
     PS2_SCANCODE_NONUSBACKSLASH = 0x61,
     PS2_SCANCODE_PRINTSCREEN = 0xE07C,
     PS2_SCANCODE_PAUSE = 0xE114
+};
+
+static const u8 k_ps2_letters[] =
+{
+    0x1C, 0x32, 0x21, 0x23, 0x24, 0x2B, 0x34, 0x33, 0x43, 0x3B, 0x42, 0x4B, 0x3A,
+    0x31, 0x44, 0x4D, 0x15, 0x2D, 0x1B, 0x2C, 0x3C, 0x2A, 0x1D, 0x22, 0x35, 0x1A
+};
+
+static const u8 k_ps2_digits[] =
+{
+    0x45, 0x16, 0x1E, 0x26, 0x25, 0x2E, 0x36, 0x3D, 0x3E, 0x46
+};
+
+static const u8 k_ps2_function_keys[] =
+{
+    0x05, 0x06, 0x04, 0x0C, 0x03, 0x0B, 0x83, 0x0A, 0x01, 0x09, 0x78, 0x07
+};
+
+static const u8 k_ps2_keypad_digits[] =
+{
+    0x70, 0x69, 0x72, 0x7A, 0x6B, 0x73, 0x74, 0x6C, 0x75, 0x7D
 };
 
 static const u8 k_ps2_pause[] = { 0xE1, 0x14, 0x77, 0xE1, 0xF0, 0x14, 0xF0, 0x77 };

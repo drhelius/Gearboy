@@ -1,7 +1,7 @@
 /*
  * Gearboy - Nintendo Game Boy Emulator
  * Copyright (C) 2012  Ignacio Sanchez
- * Copyright (C) 2026  Nolan Baker
+ * Copyright (C) 2026  Nolan Baker (Q*Bert Reynolds)
 
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -36,26 +36,5 @@ void libretro_ps2_keyboard_update_input();
 size_t libretro_ps2_keyboard_get_state_size();
 bool libretro_ps2_keyboard_save_state(void* data, size_t size);
 bool libretro_ps2_keyboard_load_state(const void* data, size_t size);
-
-class LibretroPS2Keyboard
-{
-public:
-    static const int k_queue_size = 128;
-    static const int k_key_bytes = 64;
-    static const int k_state_size = 9 + k_key_bytes + k_queue_size;
-
-    LibretroPS2Keyboard() { Reset(); }
-    void Reset();
-    void KeyEvent(bool down, unsigned keycode);
-    void UpdateInput(GearboyCore* core);
-    void SaveState(u8* state) const;
-    bool LoadState(const u8* state);
-
-private:
-    bool pressed[RETROK_LAST];
-    u8 bytes[k_queue_size];
-    unsigned count;
-    unsigned reserved;
-};
 
 #endif /* LIBRETRO_PS2_KEYBOARD_H */

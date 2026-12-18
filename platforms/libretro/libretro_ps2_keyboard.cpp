@@ -1,7 +1,7 @@
 /*
  * Gearboy - Nintendo Game Boy Emulator
  * Copyright (C) 2012  Ignacio Sanchez
- * Copyright (C) 2026  Nolan Baker
+ * Copyright (C) 2026  Nolan Baker (Q*Bert Reynolds)
 
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -20,21 +20,59 @@
 
 #include "libretro_ps2_keyboard.h"
 #include "../../src/GearboyCore.h"
+#include "../../src/common.h"
 #include "../shared/ps2_keyboard_scancodes.h"
 #include <cstring>
+
+static const unsigned k_queue_size = 128;
+static const unsigned k_key_bytes = 64;
+static const unsigned k_key_offset = 9;
+static const unsigned k_queue_offset = k_key_offset + k_key_bytes;
+static const unsigned k_state_size = k_queue_offset + k_queue_size;
+
+static_assert(RETROK_LAST <= k_key_bytes * 8, "Keyboard state is too small");
+
+struct KeyboardInput
+{
+    bool pressed[RETROK_LAST];
+    u8 bytes[k_queue_size];
+    unsigned count;
+    unsigned reserved;
+};
 
 static retro_environment_t environ_cb = NULL;
 static GearboyCore* ps2_keyboard_core = NULL;
 static GB_PS2KeyboardMode ps2_keyboard_mode = GB_PS2KeyboardMode_Auto;
-static LibretroPS2Keyboard ps2_keyboard;
+static KeyboardInput keyboard = {};
+
+static u16 map_key(unsigned keycode);
+static unsigned sequence_size(const u8* codes, unsigned count);
 
 static void RETRO_CALLCONV ps2_keyboard_event(bool down, unsigned keycode,
     uint32_t character, uint16_t modifiers)
 {
-    (void)character;
-    (void)modifiers;
-    if (ps2_keyboard_core && ps2_keyboard_core->IsPS2KeyboardEnabled())
-        ps2_keyboard.KeyEvent(down, keycode);
+    UNUSED(character);
+    UNUSED(modifiers);
+
+    if (!ps2_keyboard_core || keycode >= RETROK_LAST || keyboard.pressed[keycode] == down)
+        return;
+
+    u16 key = map_key(keycode);
+    if (!key)
+        return;
+
+    u8 sequence[k_ps2_max_sequence];
+    unsigned size = ps2_key_sequence(key, down, sequence);
+    unsigned release_size = ps2_release_size(key);
+    unsigned reserve = down ? keyboard.reserved + release_size : keyboard.reserved - release_size;
+
+    if (keyboard.count + size + reserve > k_queue_size)
+        return;
+
+    memcpy(keyboard.bytes + keyboard.count, sequence, size);
+    keyboard.count += size;
+    keyboard.reserved = reserve;
+    keyboard.pressed[keycode] = down;
 }
 
 void libretro_ps2_keyboard_init(retro_environment_t environment_callback)
@@ -66,7 +104,7 @@ bool libretro_ps2_keyboard_load(GearboyCore* core)
         return false;
 
     ps2_keyboard_core = core;
-    ps2_keyboard.Reset();
+    libretro_ps2_keyboard_reset();
     return true;
 }
 
@@ -79,20 +117,32 @@ void libretro_ps2_keyboard_unload()
         environ_cb(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &callback);
     }
 
-    ps2_keyboard.Reset();
+    libretro_ps2_keyboard_reset();
 }
 
 void libretro_ps2_keyboard_reset()
 {
-    ps2_keyboard.Reset();
+    memset(&keyboard, 0, sizeof(keyboard));
 }
 
 void libretro_ps2_keyboard_update_input()
 {
-    if (ps2_keyboard_core && ps2_keyboard_core->IsPS2KeyboardEnabled())
-        ps2_keyboard.UpdateInput(ps2_keyboard_core);
-    else
-        ps2_keyboard.Reset();
+    unsigned sent = 0;
+    while (sent < keyboard.count)
+    {
+        const u8* codes = keyboard.bytes + sent;
+        unsigned size = sequence_size(codes, keyboard.count - sent);
+        if (size > keyboard.count - sent || !ps2_keyboard_core->QueuePS2KeyboardScanCodes(codes, size))
+            break;
+
+        sent += size;
+    }
+
+    if (sent)
+    {
+        keyboard.count -= sent;
+        memmove(keyboard.bytes, keyboard.bytes + sent, keyboard.count);
+    }
 }
 
 size_t libretro_ps2_keyboard_get_state_size()
@@ -101,27 +151,35 @@ size_t libretro_ps2_keyboard_get_state_size()
     if (!ps2_keyboard_core->SaveState(NULL, size))
         return 0;
 
-    return size + LibretroPS2Keyboard::k_state_size;
+    return size + k_state_size;
 }
 
 bool libretro_ps2_keyboard_save_state(void* data, size_t size)
 {
-    if (!data || size <= LibretroPS2Keyboard::k_state_size)
+    if (!data || size <= k_state_size)
         return false;
 
     u8* state = (u8*)data;
-    size_t capacity = size - LibretroPS2Keyboard::k_state_size;
-    size_t core_size = capacity;
-    if (!ps2_keyboard_core->SaveState(state + LibretroPS2Keyboard::k_state_size, core_size))
+    size_t core_size = size - k_state_size;
+    if (!ps2_keyboard_core->SaveState(state + k_state_size, core_size))
         return false;
 
+    memset(state, 0, k_state_size);
     memcpy(state, "GBK1", 4);
-    for (int i = 0; i < 4; i++)
-        state[4 + i] = (u8)(core_size >> (i * 8));
+    write_u32_le(state + 4, (u32)core_size);
+    state[8] = (u8)keyboard.count;
 
-    ps2_keyboard.SaveState(state + 8);
-    if (core_size < capacity)
-        memset(state + LibretroPS2Keyboard::k_state_size + core_size, 0, capacity - core_size);
+    for (int i = 0; i < RETROK_LAST; i++)
+    {
+        if (keyboard.pressed[i])
+            state[k_key_offset + i / 8] |= 1 << (i % 8);
+    }
+
+    memcpy(state + k_queue_offset, keyboard.bytes, keyboard.count);
+
+    size_t used = k_state_size + core_size;
+    if (used < size)
+        memset(state + used, 0, size - used);
 
     return true;
 }
@@ -137,68 +195,67 @@ bool libretro_ps2_keyboard_load_state(const void* data, size_t size)
         if (!ps2_keyboard_core->LoadState(state, size))
             return false;
 
-        ps2_keyboard.Reset();
+        libretro_ps2_keyboard_reset();
         return true;
     }
 
-    if (size <= LibretroPS2Keyboard::k_state_size)
+    if (size <= k_state_size || state[8] > k_queue_size)
         return false;
 
-    u32 core_size = 0;
-    for (int i = 0; i < 4; i++)
-        core_size |= (u32)state[4 + i] << (i * 8);
-
-    LibretroPS2Keyboard keyboard;
-    if (core_size > size - LibretroPS2Keyboard::k_state_size || !keyboard.LoadState(state + 8))
+    u32 core_size = read_u32_le(state + 4);
+    if (core_size > size - k_state_size)
         return false;
 
-    if (!ps2_keyboard_core->LoadState(state + LibretroPS2Keyboard::k_state_size, core_size))
+    KeyboardInput restored = {};
+    restored.count = state[8];
+    memcpy(restored.bytes, state + k_queue_offset, restored.count);
+
+    unsigned offset = 0;
+    while (offset < restored.count)
+        offset += sequence_size(restored.bytes + offset, restored.count - offset);
+
+    if (offset != restored.count)
         return false;
 
-    ps2_keyboard = keyboard;
+    for (int i = 0; i < RETROK_LAST; i++)
+    {
+        if (!(state[k_key_offset + i / 8] & (1 << (i % 8))))
+            continue;
+
+        u16 key = map_key(i);
+        if (!key)
+            return false;
+
+        restored.pressed[i] = true;
+        restored.reserved += ps2_release_size(key);
+    }
+
+    if (restored.count + restored.reserved > k_queue_size)
+        return false;
+
+    if (!ps2_keyboard_core->LoadState(state + k_state_size, core_size))
+        return false;
+
+    keyboard = restored;
     return true;
 }
 
-static u16 map_key(unsigned scancode)
+static u16 map_key(unsigned keycode)
 {
-    switch (scancode)
+    if (keycode >= RETROK_a && keycode <= RETROK_z)
+        return k_ps2_letters[keycode - RETROK_a];
+
+    if (keycode >= RETROK_0 && keycode <= RETROK_9)
+        return k_ps2_digits[keycode - RETROK_0];
+
+    if (keycode >= RETROK_F1 && keycode <= RETROK_F12)
+        return k_ps2_function_keys[keycode - RETROK_F1];
+
+    if (keycode >= RETROK_KP0 && keycode <= RETROK_KP9)
+        return k_ps2_keypad_digits[keycode - RETROK_KP0];
+
+    switch (keycode)
     {
-        case RETROK_a: return PS2_SCANCODE_A;
-        case RETROK_b: return PS2_SCANCODE_B;
-        case RETROK_c: return PS2_SCANCODE_C;
-        case RETROK_d: return PS2_SCANCODE_D;
-        case RETROK_e: return PS2_SCANCODE_E;
-        case RETROK_f: return PS2_SCANCODE_F;
-        case RETROK_g: return PS2_SCANCODE_G;
-        case RETROK_h: return PS2_SCANCODE_H;
-        case RETROK_i: return PS2_SCANCODE_I;
-        case RETROK_j: return PS2_SCANCODE_J;
-        case RETROK_k: return PS2_SCANCODE_K;
-        case RETROK_l: return PS2_SCANCODE_L;
-        case RETROK_m: return PS2_SCANCODE_M;
-        case RETROK_n: return PS2_SCANCODE_N;
-        case RETROK_o: return PS2_SCANCODE_O;
-        case RETROK_p: return PS2_SCANCODE_P;
-        case RETROK_q: return PS2_SCANCODE_Q;
-        case RETROK_r: return PS2_SCANCODE_R;
-        case RETROK_s: return PS2_SCANCODE_S;
-        case RETROK_t: return PS2_SCANCODE_T;
-        case RETROK_u: return PS2_SCANCODE_U;
-        case RETROK_v: return PS2_SCANCODE_V;
-        case RETROK_w: return PS2_SCANCODE_W;
-        case RETROK_x: return PS2_SCANCODE_X;
-        case RETROK_y: return PS2_SCANCODE_Y;
-        case RETROK_z: return PS2_SCANCODE_Z;
-        case RETROK_1: return PS2_SCANCODE_1;
-        case RETROK_2: return PS2_SCANCODE_2;
-        case RETROK_3: return PS2_SCANCODE_3;
-        case RETROK_4: return PS2_SCANCODE_4;
-        case RETROK_5: return PS2_SCANCODE_5;
-        case RETROK_6: return PS2_SCANCODE_6;
-        case RETROK_7: return PS2_SCANCODE_7;
-        case RETROK_8: return PS2_SCANCODE_8;
-        case RETROK_9: return PS2_SCANCODE_9;
-        case RETROK_0: return PS2_SCANCODE_0;
         case RETROK_ESCAPE: return PS2_SCANCODE_ESCAPE;
         case RETROK_BACKQUOTE: return PS2_SCANCODE_GRAVE;
         case RETROK_MINUS: return PS2_SCANCODE_MINUS;
@@ -220,18 +277,6 @@ static u16 map_key(unsigned scancode)
         case RETROK_COMMA: return PS2_SCANCODE_COMMA;
         case RETROK_PERIOD: return PS2_SCANCODE_PERIOD;
         case RETROK_SLASH: return PS2_SCANCODE_SLASH;
-        case RETROK_F1: return PS2_SCANCODE_F1;
-        case RETROK_F2: return PS2_SCANCODE_F2;
-        case RETROK_F3: return PS2_SCANCODE_F3;
-        case RETROK_F4: return PS2_SCANCODE_F4;
-        case RETROK_F5: return PS2_SCANCODE_F5;
-        case RETROK_F6: return PS2_SCANCODE_F6;
-        case RETROK_F7: return PS2_SCANCODE_F7;
-        case RETROK_F8: return PS2_SCANCODE_F8;
-        case RETROK_F9: return PS2_SCANCODE_F9;
-        case RETROK_F10: return PS2_SCANCODE_F10;
-        case RETROK_F11: return PS2_SCANCODE_F11;
-        case RETROK_F12: return PS2_SCANCODE_F12;
         case RETROK_PRINT: return PS2_SCANCODE_PRINTSCREEN;
         case RETROK_PAUSE: return PS2_SCANCODE_PAUSE;
         case RETROK_CAPSLOCK: return PS2_SCANCODE_CAPSLOCK;
@@ -241,16 +286,6 @@ static u16 map_key(unsigned scancode)
         case RETROK_DOWN: return PS2_SCANCODE_DOWN;
         case RETROK_LEFT: return PS2_SCANCODE_LEFT;
         case RETROK_RIGHT: return PS2_SCANCODE_RIGHT;
-        case RETROK_KP0: return PS2_SCANCODE_KP_0;
-        case RETROK_KP1: return PS2_SCANCODE_KP_1;
-        case RETROK_KP2: return PS2_SCANCODE_KP_2;
-        case RETROK_KP3: return PS2_SCANCODE_KP_3;
-        case RETROK_KP4: return PS2_SCANCODE_KP_4;
-        case RETROK_KP5: return PS2_SCANCODE_KP_5;
-        case RETROK_KP6: return PS2_SCANCODE_KP_6;
-        case RETROK_KP7: return PS2_SCANCODE_KP_7;
-        case RETROK_KP8: return PS2_SCANCODE_KP_8;
-        case RETROK_KP9: return PS2_SCANCODE_KP_9;
         case RETROK_KP_PERIOD: return PS2_SCANCODE_KP_PERIOD;
         case RETROK_KP_DIVIDE: return PS2_SCANCODE_KP_DIVIDE;
         case RETROK_KP_MULTIPLY: return PS2_SCANCODE_KP_MULTIPLY;
@@ -290,98 +325,4 @@ static unsigned sequence_size(const u8* codes, unsigned count)
         return 2;
 
     return count >= 3 && codes[2] == 0x7C ? sizeof(k_ps2_print_up) : 3;
-}
-
-void LibretroPS2Keyboard::Reset()
-{
-    memset(pressed, 0, sizeof(pressed));
-    memset(bytes, 0, sizeof(bytes));
-    count = 0;
-    reserved = 0;
-}
-
-void LibretroPS2Keyboard::UpdateInput(GearboyCore* core)
-{
-    unsigned sent = 0;
-    while (sent < count)
-    {
-        unsigned size = sequence_size(bytes + sent, count - sent);
-        if (size > count - sent || !core->QueuePS2KeyboardScanCodes(bytes + sent, size))
-            break;
-
-        sent += size;
-    }
-
-    if (sent)
-    {
-        count -= sent;
-        memmove(bytes, bytes + sent, count);
-    }
-}
-
-void LibretroPS2Keyboard::SaveState(u8* state) const
-{
-    static_assert(RETROK_LAST <= k_key_bytes * 8, "Keyboard state is too small");
-    memset(state, 0, 1 + k_key_bytes + k_queue_size);
-    state[0] = (u8)count;
-    for (int i = 0; i < RETROK_LAST; i++)
-    {
-        if (pressed[i])
-            state[1 + i / 8] |= 1 << (i % 8);
-    }
-
-    memcpy(state + 1 + k_key_bytes, bytes, count);
-}
-
-bool LibretroPS2Keyboard::LoadState(const u8* state)
-{
-    if (state[0] > k_queue_size)
-        return false;
-
-    count = state[0];
-    memcpy(bytes, state + 1 + k_key_bytes, count);
-
-    unsigned offset = 0;
-    while (offset < count)
-        offset += sequence_size(bytes + offset, count - offset);
-
-    if (offset != count)
-        return false;
-
-    reserved = 0;
-    for (int i = 0; i < RETROK_LAST; i++)
-    {
-        pressed[i] = (state[1 + i / 8] & (1 << (i % 8))) != 0;
-        if (pressed[i])
-        {
-            u16 key = map_key(i);
-            if (!key)
-                return false;
-            reserved += ps2_release_size(key);
-        }
-    }
-
-    return count + reserved <= k_queue_size;
-}
-
-void LibretroPS2Keyboard::KeyEvent(bool down, unsigned keycode)
-{
-    if (keycode >= RETROK_LAST || pressed[keycode] == down)
-        return;
-
-    u16 key = map_key(keycode);
-    if (!key)
-        return;
-
-    u8 sequence[k_ps2_max_sequence];
-    unsigned size = ps2_key_sequence(key, down, sequence);
-    unsigned release_size = ps2_release_size(key);
-    unsigned reserve = down ? reserved + release_size : reserved - release_size;
-    if (count + size + reserve > k_queue_size)
-        return;
-
-    memcpy(bytes + count, sequence, size);
-    count += size;
-    reserved = reserve;
-    pressed[keycode] = down;
 }

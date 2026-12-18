@@ -74,7 +74,7 @@ static void menu_emulator(void);
 static void menu_video(void);
 static void menu_video_monitor_controls(void);
 static void menu_input(void);
-static bool serial_device_mode_combo(const char* id, int* mode);
+static bool serial_device_mode_combo(const char* id, int* mode, bool link_active);
 static void menu_audio(void);
 static void menu_link_cable(void);
 static void menu_debug(void);
@@ -1082,15 +1082,22 @@ static void draw_background_color_menu(const char* label, int theme)
     }
 }
 
-static bool serial_device_mode_combo(const char* id, int* mode)
+static bool serial_device_mode_combo(const char* id, int* mode, bool link_active)
 {
     static const char* modes[] = { "Auto", "Disabled", "Enabled" };
     float width = 0.0f;
-    for (int i = 0; i < IM_ARRAYSIZE(modes); i++)
-        width = MAX(width, ImGui::CalcTextSize(modes[i]).x);
 
+    for (int i = 0; i < IM_ARRAYSIZE(modes); i++)
+    {
+        float text_width = ImGui::CalcTextSize(modes[i]).x;
+        width = MAX(width, text_width);
+    }
+
+    ImGui::BeginDisabled(link_active);
     ImGui::SetNextItemWidth(width + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFrameHeight());
-    return ImGui::Combo(id, mode, modes, IM_ARRAYSIZE(modes));
+    bool changed = ImGui::Combo(id, mode, modes, IM_ARRAYSIZE(modes));
+    ImGui::EndDisabled();
+    return changed;
 }
 
 static void menu_input(void)
@@ -1246,24 +1253,24 @@ static void menu_input(void)
         ImGui::Separator();
 
         bool loading = gui_is_rom_loading() || emu_is_rom_loading();
+        bool link_active = !loading && emu_link_cable_is_active();
+
         if (ImGui::BeginMenu("PS/2 Keyboard", !loading))
         {
-            bool link_active = emu_link_cable_is_active();
             int mode = config_emulator.ps2_keyboard_mode;
-
-            ImGui::BeginDisabled(link_active);
-            if (serial_device_mode_combo("##ps2_keyboard_mode", &mode))
+            if (serial_device_mode_combo("##ps2_keyboard_mode", &mode, link_active))
                 emu_set_ps2_keyboard_mode(mode);
-            ImGui::EndDisabled();
 
             if (ImGui::IsItemHovered())
+            {
                 ImGui::SetTooltip("Auto detects LSDj and games that declare PS/2 support in the XT header.\n"
                     "Enabled attaches the keyboard to any game and switches Barcode Boy from Enabled to Auto.\n"
                     "Disabled disconnects the keyboard.");
+            }
 
-            bool attached = emu_ps2_keyboard_is_enabled();
             ImGui::Separator();
 
+            bool attached = emu_ps2_keyboard_is_enabled();
             if (link_active)
                 ImGui::TextDisabled("Unavailable while Link Cable is active");
             else if (emu_is_empty())
@@ -1277,33 +1284,36 @@ static void menu_input(void)
 
             if (ImGui::MenuItem("Capture Keyboard", config_hotkeys[config_HotkeyIndex_CaptureKeyboard].str,
                 events_is_keyboard_captured(), attached))
+            {
                 gui_shortcut(gui_ShortcutCaptureKeyboard);
+            }
 
             if (ImGui::IsItemHovered())
+            {
                 ImGui::SetTooltip("Send keystrokes to the PS/2 keyboard and suspend emulator hotkeys.\n"
                     "Gamepad controls stay active. Switching windows releases the keyboard.");
+            }
 
             ImGui::EndMenu();
         }
 
         if (ImGui::BeginMenu("Barcode Boy", !loading))
         {
-            bool link_active = emu_link_cable_is_active();
             int mode = config_emulator.barcode_boy_mode;
-
-            ImGui::BeginDisabled(link_active);
-            if (serial_device_mode_combo("##barcode_mode", &mode))
+            if (serial_device_mode_combo("##barcode_mode", &mode, link_active))
                 emu_set_barcode_boy_mode(mode);
-            ImGui::EndDisabled();
 
             if (ImGui::IsItemHovered())
+            {
                 ImGui::SetTooltip("Auto detects supported games by ROM checksum.\n"
                     "Enabled attaches the reader to any game and switches the PS/2 keyboard from Enabled to Auto.\n"
                     "Disabled disconnects the reader.");
+            }
 
             ImGui::Separator();
 
-            GB_BarcodeBoyStatus status = emu_is_empty() ? GB_BarcodeBoyStatus_Disabled : emu_get_core()->GetBarcodeBoyStatus();
+            GB_BarcodeBoyStatus status = emu_is_empty() ? GB_BarcodeBoyStatus_Disabled
+                : emu_get_core()->GetBarcodeBoyStatus();
 
             static const char* status_labels[] =
             {
@@ -1311,7 +1321,7 @@ static void menu_input(void)
             };
 
             ImVec4 status_color = red;
-            
+
             if (status == GB_BarcodeBoyStatus_Ready)
                 status_color = green;
             else if (status == GB_BarcodeBoyStatus_Handshake)
@@ -1326,7 +1336,9 @@ static void menu_input(void)
 
             if (ImGui::MenuItem("Scan Barcode...", config_hotkeys[config_HotkeyIndex_ScanBarcode].str,
                 false, can_scan_barcode()))
+            {
                 open_barcode = true;
+            }
 
             ImGui::EndMenu();
         }

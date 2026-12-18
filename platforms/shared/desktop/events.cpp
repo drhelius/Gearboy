@@ -47,44 +47,22 @@ static void input_apply_state(int controller, Uint16 before, Uint16 now);
 
 static u16 ps2_map_key(SDL_Scancode scancode)
 {
+    if (scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_Z)
+        return k_ps2_letters[scancode - SDL_SCANCODE_A];
+
+    if (scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_9)
+        return k_ps2_digits[scancode - SDL_SCANCODE_1 + 1];
+
+    if (scancode >= SDL_SCANCODE_F1 && scancode <= SDL_SCANCODE_F12)
+        return k_ps2_function_keys[scancode - SDL_SCANCODE_F1];
+
+    if (scancode >= SDL_SCANCODE_KP_1 && scancode <= SDL_SCANCODE_KP_9)
+        return k_ps2_keypad_digits[scancode - SDL_SCANCODE_KP_1 + 1];
+
     switch (scancode)
     {
-        case SDL_SCANCODE_A: return PS2_SCANCODE_A;
-        case SDL_SCANCODE_B: return PS2_SCANCODE_B;
-        case SDL_SCANCODE_C: return PS2_SCANCODE_C;
-        case SDL_SCANCODE_D: return PS2_SCANCODE_D;
-        case SDL_SCANCODE_E: return PS2_SCANCODE_E;
-        case SDL_SCANCODE_F: return PS2_SCANCODE_F;
-        case SDL_SCANCODE_G: return PS2_SCANCODE_G;
-        case SDL_SCANCODE_H: return PS2_SCANCODE_H;
-        case SDL_SCANCODE_I: return PS2_SCANCODE_I;
-        case SDL_SCANCODE_J: return PS2_SCANCODE_J;
-        case SDL_SCANCODE_K: return PS2_SCANCODE_K;
-        case SDL_SCANCODE_L: return PS2_SCANCODE_L;
-        case SDL_SCANCODE_M: return PS2_SCANCODE_M;
-        case SDL_SCANCODE_N: return PS2_SCANCODE_N;
-        case SDL_SCANCODE_O: return PS2_SCANCODE_O;
-        case SDL_SCANCODE_P: return PS2_SCANCODE_P;
-        case SDL_SCANCODE_Q: return PS2_SCANCODE_Q;
-        case SDL_SCANCODE_R: return PS2_SCANCODE_R;
-        case SDL_SCANCODE_S: return PS2_SCANCODE_S;
-        case SDL_SCANCODE_T: return PS2_SCANCODE_T;
-        case SDL_SCANCODE_U: return PS2_SCANCODE_U;
-        case SDL_SCANCODE_V: return PS2_SCANCODE_V;
-        case SDL_SCANCODE_W: return PS2_SCANCODE_W;
-        case SDL_SCANCODE_X: return PS2_SCANCODE_X;
-        case SDL_SCANCODE_Y: return PS2_SCANCODE_Y;
-        case SDL_SCANCODE_Z: return PS2_SCANCODE_Z;
-        case SDL_SCANCODE_1: return PS2_SCANCODE_1;
-        case SDL_SCANCODE_2: return PS2_SCANCODE_2;
-        case SDL_SCANCODE_3: return PS2_SCANCODE_3;
-        case SDL_SCANCODE_4: return PS2_SCANCODE_4;
-        case SDL_SCANCODE_5: return PS2_SCANCODE_5;
-        case SDL_SCANCODE_6: return PS2_SCANCODE_6;
-        case SDL_SCANCODE_7: return PS2_SCANCODE_7;
-        case SDL_SCANCODE_8: return PS2_SCANCODE_8;
-        case SDL_SCANCODE_9: return PS2_SCANCODE_9;
-        case SDL_SCANCODE_0: return PS2_SCANCODE_0;
+        case SDL_SCANCODE_0: return k_ps2_digits[0];
+        case SDL_SCANCODE_KP_0: return k_ps2_keypad_digits[0];
         case SDL_SCANCODE_ESCAPE: return PS2_SCANCODE_ESCAPE;
         case SDL_SCANCODE_GRAVE: return PS2_SCANCODE_GRAVE;
         case SDL_SCANCODE_MINUS: return PS2_SCANCODE_MINUS;
@@ -107,18 +85,6 @@ static u16 ps2_map_key(SDL_Scancode scancode)
         case SDL_SCANCODE_COMMA: return PS2_SCANCODE_COMMA;
         case SDL_SCANCODE_PERIOD: return PS2_SCANCODE_PERIOD;
         case SDL_SCANCODE_SLASH: return PS2_SCANCODE_SLASH;
-        case SDL_SCANCODE_F1: return PS2_SCANCODE_F1;
-        case SDL_SCANCODE_F2: return PS2_SCANCODE_F2;
-        case SDL_SCANCODE_F3: return PS2_SCANCODE_F3;
-        case SDL_SCANCODE_F4: return PS2_SCANCODE_F4;
-        case SDL_SCANCODE_F5: return PS2_SCANCODE_F5;
-        case SDL_SCANCODE_F6: return PS2_SCANCODE_F6;
-        case SDL_SCANCODE_F7: return PS2_SCANCODE_F7;
-        case SDL_SCANCODE_F8: return PS2_SCANCODE_F8;
-        case SDL_SCANCODE_F9: return PS2_SCANCODE_F9;
-        case SDL_SCANCODE_F10: return PS2_SCANCODE_F10;
-        case SDL_SCANCODE_F11: return PS2_SCANCODE_F11;
-        case SDL_SCANCODE_F12: return PS2_SCANCODE_F12;
         case SDL_SCANCODE_PRINTSCREEN: return PS2_SCANCODE_PRINTSCREEN;
         case SDL_SCANCODE_PAUSE: return PS2_SCANCODE_PAUSE;
         case SDL_SCANCODE_CAPSLOCK: return PS2_SCANCODE_CAPSLOCK;
@@ -128,16 +94,6 @@ static u16 ps2_map_key(SDL_Scancode scancode)
         case SDL_SCANCODE_DOWN: return PS2_SCANCODE_DOWN;
         case SDL_SCANCODE_LEFT: return PS2_SCANCODE_LEFT;
         case SDL_SCANCODE_RIGHT: return PS2_SCANCODE_RIGHT;
-        case SDL_SCANCODE_KP_0: return PS2_SCANCODE_KP_0;
-        case SDL_SCANCODE_KP_1: return PS2_SCANCODE_KP_1;
-        case SDL_SCANCODE_KP_2: return PS2_SCANCODE_KP_2;
-        case SDL_SCANCODE_KP_3: return PS2_SCANCODE_KP_3;
-        case SDL_SCANCODE_KP_4: return PS2_SCANCODE_KP_4;
-        case SDL_SCANCODE_KP_5: return PS2_SCANCODE_KP_5;
-        case SDL_SCANCODE_KP_6: return PS2_SCANCODE_KP_6;
-        case SDL_SCANCODE_KP_7: return PS2_SCANCODE_KP_7;
-        case SDL_SCANCODE_KP_8: return PS2_SCANCODE_KP_8;
-        case SDL_SCANCODE_KP_9: return PS2_SCANCODE_KP_9;
         case SDL_SCANCODE_KP_PERIOD: return PS2_SCANCODE_KP_PERIOD;
         case SDL_SCANCODE_KP_DIVIDE: return PS2_SCANCODE_KP_DIVIDE;
         case SDL_SCANCODE_KP_MULTIPLY: return PS2_SCANCODE_KP_MULTIPLY;
@@ -238,7 +194,7 @@ void events_set_shortcut(int controller, int hotkey, bool pressed)
     if (!pressed)
         return;
 
-    for (int i = 0; i < GUI_HOTKEY_MAP_COUNT; i++)
+    for (int i = 0; i < IM_ARRAYSIZE(gui_hotkey_map); i++)
     {
         if (gui_hotkey_map[i].config_index == hotkey)
         {
@@ -305,21 +261,22 @@ void events_shortcuts(const SDL_Event* event)
     }
 
     // Check all hotkeys mapped to gui shortcuts
-    for (int i = 0; i < GUI_HOTKEY_MAP_COUNT; i++)
+    for (int i = 0; i < IM_ARRAYSIZE(gui_hotkey_map); i++)
     {
-        if (events_check_hotkey(event, config_hotkeys[gui_hotkey_map[i].config_index], gui_hotkey_map[i].allow_repeat))
+        const gui_HotkeyMapping& mapping = gui_hotkey_map[i];
+        if (!events_check_hotkey(event, config_hotkeys[mapping.config_index], mapping.allow_repeat))
+            continue;
+
+        if (mapping.shortcut == gui_ShortcutCaptureKeyboard)
         {
-            if (gui_hotkey_map[i].shortcut == gui_ShortcutCaptureKeyboard)
-            {
-                if (!emu_ps2_keyboard_is_enabled())
-                    continue;
+            if (!emu_ps2_keyboard_is_enabled())
+                continue;
 
-                captured_keys[scancode] = true;
-            }
-
-            gui_shortcut(gui_hotkey_map[i].shortcut);
-            return;
+            captured_keys[scancode] = true;
         }
+
+        gui_shortcut(mapping.shortcut);
+        return;
     }
 
     // Fixed hotkeys for debug copy/paste/select operations

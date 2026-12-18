@@ -83,9 +83,8 @@ struct gui_HotkeyMapping
     bool allow_repeat;
 };
 
-#define GUI_HOTKEY_MAP_COUNT 29
-
-const gui_HotkeyMapping gui_hotkey_map[GUI_HOTKEY_MAP_COUNT] = {
+const gui_HotkeyMapping gui_hotkey_map[] =
+{
     {gui_ShortcutOpenROM, config_HotkeyIndex_OpenROM, false},
     {gui_ShortcutReloadROM, config_HotkeyIndex_ReloadROM, false},
     {gui_ShortcutReset, config_HotkeyIndex_Reset, false},

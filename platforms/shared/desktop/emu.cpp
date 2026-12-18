@@ -213,8 +213,6 @@ static void load_rom_thread_func(void)
 {
     gearboy->SetSGBEnabled(config_emulator.sgb);
     gearboy->SetSGBAllGames(config_emulator.sgb_all_games);
-    gearboy->SetBarcodeBoyMode((GB_BarcodeBoyMode)config_emulator.barcode_boy_mode);
-    gearboy->SetPS2KeyboardMode((GB_PS2KeyboardMode)config_emulator.ps2_keyboard_mode);
     loading_result = gearboy->LoadROM(loading_file_path, loading_force_dmg, loading_mbc,
         loading_force_gba, loading_softpatching);
     loading_state.store(Loading_State_Finished);
@@ -1464,7 +1462,7 @@ void emu_mcp_pump_commands(void)
 
 void emu_set_barcode_boy_mode(int mode)
 {
-    if (loading_state.load() != Loading_State_None)
+    if (!gearboy || loading_state.load() != Loading_State_None)
         return;
 
     config_emulator.barcode_boy_mode = CLAMP(mode, 0, 2);

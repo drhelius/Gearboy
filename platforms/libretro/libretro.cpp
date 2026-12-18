@@ -506,7 +506,7 @@ static void update_input(GearboyCore* target, unsigned port, int player)
 
     if (port == 0 && barcode_enabled)
         libretro_barcode_update_input((u16)ib);
-    if (port == 0 && ps2_keyboard_enabled)
+    else if (port == 0 && ps2_keyboard_enabled)
         libretro_ps2_keyboard_update_input();
 
     bool raw_up = (ib & (1 << RETRO_DEVICE_ID_JOYPAD_UP)) != 0;
@@ -724,25 +724,31 @@ static void update_sensors(void)
     }
 }
 
-static void check_variables(void)
+static void check_serial_device_variables(void)
 {
     bool barcode_was_forced = game_loaded && libretro_barcode_get_mode() == GB_BarcodeBoyMode_Enabled;
+
     libretro_barcode_check_variables();
     libretro_ps2_keyboard_check_variables();
 
-    if (libretro_barcode_get_mode() == GB_BarcodeBoyMode_Enabled &&
-        libretro_ps2_keyboard_get_mode() == GB_PS2KeyboardMode_Enabled)
-    {
-        const char* key = barcode_was_forced ? "gearboy_barcode_boy" : "gearboy_ps2_keyboard";
-        struct retro_variable mode = { key, "Auto" };
-        if (environ_cb(RETRO_ENVIRONMENT_SET_VARIABLE, &mode))
-        {
-            if (barcode_was_forced)
-                libretro_barcode_check_variables();
-            else
-                libretro_ps2_keyboard_check_variables();
-        }
-    }
+    if (libretro_barcode_get_mode() != GB_BarcodeBoyMode_Enabled ||
+        libretro_ps2_keyboard_get_mode() != GB_PS2KeyboardMode_Enabled)
+        return;
+
+    const char* key = barcode_was_forced ? "gearboy_barcode_boy" : "gearboy_ps2_keyboard";
+    struct retro_variable mode = { key, "Auto" };
+    if (!environ_cb(RETRO_ENVIRONMENT_SET_VARIABLE, &mode))
+        return;
+
+    if (barcode_was_forced)
+        libretro_barcode_check_variables();
+    else
+        libretro_ps2_keyboard_check_variables();
+}
+
+static void check_variables(void)
+{
+    check_serial_device_variables();
 
     struct retro_variable var = {0};
 
