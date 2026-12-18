@@ -1488,20 +1488,16 @@ json DebugAdapter::StopVideoRecording()
 {
     json result;
 
-    if (!emu_is_video_recording())
+    if (!gui_action_stop_video_recording())
     {
-        result["error"] = "Video recording is not active";
+        const char* error = video_recorder_get_error();
+        result["error"] = error ? error : "Video recording is not active";
         return result;
     }
 
-    std::string file_path = video_recorder_get_file_path();
-    u32 frames = video_recorder_get_frame_count();
-
-    gui_action_stop_video_recording();
-
     result["success"] = true;
-    result["file_path"] = file_path;
-    result["frames"] = frames;
+    result["file_path"] = video_recorder_get_file_path();
+    result["frames"] = video_recorder_get_frame_count();
 
     return result;
 }

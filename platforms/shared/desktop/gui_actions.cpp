@@ -228,16 +228,13 @@ bool gui_action_start_video_recording(const char* path)
     return true;
 }
 
-void gui_action_stop_video_recording(void)
+bool gui_action_stop_video_recording(void)
 {
-    using namespace std;
+    if (!emu_stop_video_recording())
+        return false;
 
-    if (!emu_is_video_recording())
-        return;
-
-    string file_path = video_recorder_get_file_path();
-    emu_stop_video_recording();
-    gui_notify(gui_NotificationSuccess, ICON_MD_VIDEOCAM, "Video saved", file_path.c_str(), "video");
+    gui_notify(gui_NotificationSuccess, ICON_MD_VIDEOCAM, "Video saved", video_recorder_get_file_path(), "video");
+    return true;
 }
 
 void gui_action_toggle_video_recording(void)

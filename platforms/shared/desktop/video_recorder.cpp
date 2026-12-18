@@ -64,6 +64,7 @@ enum Video_Recorder_Slot_State
 enum Video_Recorder_Status
 {
     Video_Recorder_Status_Ok = 0,
+    Video_Recorder_Status_EncodeError,
     Video_Recorder_Status_WriteError,
     Video_Recorder_Status_SizeLimit
 };
@@ -84,6 +85,7 @@ struct Video_Recorder_Segment
 struct Video_Recorder_Slot
 {
     Video_Recorder_Slot_State state;
+    bool encode_failed;
     u32 video_frames;
     u32* pixels;
     std::vector<u8> data;
@@ -173,8 +175,10 @@ static void jpeg_write(void* context, void* data, int size);
 
 bool video_recorder_start(const char* path, int video_width, int video_height, double fps, int audio_sample_rate, Video_Recorder_Quality video_quality)
 {
-    if (recording)
-        video_recorder_stop();
+    if (recording && !video_recorder_stop())
+        return false;
+
+    status = Video_Recorder_Status_Ok;
 
     if ((video_width <= 0) || (video_height <= 0) || (video_width > VIDEO_RECORDER_MAX_DIMENSION) ||
         (video_height > VIDEO_RECORDER_MAX_DIMENSION) || (fps <= 0.0) || (audio_sample_rate <= 0))
@@ -207,8 +211,16 @@ bool video_recorder_start(const char* path, int video_width, int video_height, d
     max_chunk_size[Video_Recorder_Stream_Video] = 0;
     max_chunk_size[Video_Recorder_Stream_Audio] = 0;
     memset(segments, 0, sizeof(segments));
-    status = Video_Recorder_Status_Ok;
     submitted_frames = 0;
+
+    write_header();
+    begin_segment();
+    if (!file.flush())
+    {
+        Error("Video recording: unable to write header to %s", path);
+        file.close();
+        return false;
+    }
 
     encoder_count = SDL_GetNumLogicalCPUCores() / 2;
     if (encoder_count < 1)
@@ -227,9 +239,6 @@ bool video_recorder_start(const char* path, int video_width, int video_height, d
     scaled_x = new int[video_width];
     scaled_source_width = 0;
 
-    write_header();
-    begin_segment();
-
     if (!start_threads())
     {
         Log("Video recording: unable to start encoder threads");
@@ -243,10 +252,10 @@ bool video_recorder_start(const char* path, int video_width, int video_height, d
     return true;
 }
 
-void video_recorder_stop(void)
+bool video_recorder_stop(void)
 {
     if (!recording)
-        return;
+        return false;
 
     recording = false;
 
@@ -271,8 +280,45 @@ void video_recorder_stop(void)
     position = 0;
     write_header();
     file.close();
-
     release_buffers();
+
+    if (file.fail() && (status == Video_Recorder_Status_Ok || status == Video_Recorder_Status_SizeLimit))
+        status = Video_Recorder_Status_WriteError;
+
+    if (status == Video_Recorder_Status_Ok)
+        return true;
+
+    const char* error = video_recorder_get_error();
+    if (status == Video_Recorder_Status_SizeLimit)
+    {
+        Log("Video recording: maximum file size reached");
+        gui_notify(gui_NotificationWarning, NULL, error, file_path.c_str(), "video");
+    }
+    else
+    {
+        Error("%s: %s", error, file_path.c_str());
+        gui_notify(gui_NotificationError, NULL, error, file_path.c_str(), "video");
+    }
+
+    return false;
+}
+
+const char* video_recorder_get_error(void)
+{
+    if (recording)
+        return NULL;
+
+    switch (status)
+    {
+        case Video_Recorder_Status_EncodeError:
+            return "Unable to encode video recording";
+        case Video_Recorder_Status_WriteError:
+            return "Unable to write video recording";
+        case Video_Recorder_Status_SizeLimit:
+            return "Video size limit reached, recording stopped";
+        default:
+            return NULL;
+    }
 }
 
 bool video_recorder_is_recording(void)
@@ -287,7 +333,7 @@ const char* video_recorder_get_file_path(void)
 
 u32 video_recorder_get_frame_count(void)
 {
-    return submitted_frames;
+    return recording ? submitted_frames : frame_count;
 }
 
 void video_recorder_add_audio(const s16* samples, int count)
@@ -787,18 +833,6 @@ static bool check_status(void)
         return true;
 
     video_recorder_stop();
-
-    if (current_status == Video_Recorder_Status_SizeLimit)
-    {
-        Log("Video recording: maximum file size reached");
-        gui_notify(gui_NotificationWarning, NULL, "Video size limit reached, recording stopped", file_path.c_str(), "video");
-    }
-    else
-    {
-        Error("Video recording: unable to write %s", file_path.c_str());
-        gui_notify(gui_NotificationError, NULL, "Unable to write video recording", file_path.c_str(), "video");
-    }
-
     return false;
 }
 
@@ -821,6 +855,7 @@ static void release_buffers(void)
 
 static void encode_slot(Video_Recorder_Slot* slot)
 {
+    slot->encode_failed = false;
     if (slot->video_frames == 0)
         return;
 
@@ -838,11 +873,14 @@ static void encode_slot(Video_Recorder_Slot* slot)
 
     slot->data.clear();
     if (!stbi_write_jpg_to_func(jpeg_write, &slot->data, width, height, 4, slot->pixels, k_jpeg_quality[quality]))
-        slot->video_frames = 0;
+        slot->encode_failed = true;
 }
 
 static Video_Recorder_Status write_slot(Video_Recorder_Slot* slot)
 {
+    if (slot->encode_failed)
+        return Video_Recorder_Status_EncodeError;
+
     if (!check_segment())
         return Video_Recorder_Status_SizeLimit;
 
@@ -850,6 +888,8 @@ static Video_Recorder_Status write_slot(Video_Recorder_Slot* slot)
     {
         u32 size = (u32)slot->audio.size() * sizeof(s16);
         write_chunk(Video_Recorder_Stream_Audio, slot->audio.data(), size);
+        if (!file.good())
+            return Video_Recorder_Status_WriteError;
         audio_bytes += size;
     }
 
@@ -860,12 +900,11 @@ static Video_Recorder_Status write_slot(Video_Recorder_Slot* slot)
 
         u32 size = (u32)slot->data.size();
         write_chunk(Video_Recorder_Stream_Video, slot->data.data(), size);
+        if (!file.good())
+            return Video_Recorder_Status_WriteError;
         video_bytes += size;
         frame_count++;
     }
-
-    if (!file.good())
-        return Video_Recorder_Status_WriteError;
 
     return Video_Recorder_Status_Ok;
 }
@@ -962,7 +1001,7 @@ static void encode_lossless_compressed(Video_Recorder_Slot* slot)
 
     if (!png)
     {
-        slot->video_frames = 0;
+        slot->encode_failed = true;
         return;
     }
 

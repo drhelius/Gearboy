@@ -38,7 +38,8 @@ enum Video_Recorder_Quality
 };
 
 EXTERN bool video_recorder_start(const char* file_path, int width, int height, double fps, int sample_rate, Video_Recorder_Quality quality);
-EXTERN void video_recorder_stop(void);
+EXTERN bool video_recorder_stop(void);
+EXTERN const char* video_recorder_get_error(void);
 EXTERN bool video_recorder_is_recording(void);
 EXTERN const char* video_recorder_get_file_path(void);
 EXTERN u32 video_recorder_get_frame_count(void);
