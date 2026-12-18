@@ -61,6 +61,7 @@ static bool window_resizable = true;
 static Uint64 mouse_last_motion_time = 0;
 static const Uint64 mouse_hide_timeout_ms = 1500;
 static SDL_DisplayID current_display_id = 0;
+static bool pending_gl_context_recreate = false;
 
 bool g_mcp_stdio_mode = false;
 
@@ -252,6 +253,18 @@ void application_mainloop(void)
     {
         display_begin_frame();
         sdl_events();
+
+        if (pending_gl_context_recreate && config_video.sync_mode != config_VideoSync_Disabled && !display_is_vsync_forced_off())
+        {
+            pending_gl_context_recreate = false;
+            if (!display_recreate_gl_context())
+            {
+                Error("Unable to restore the OpenGL renderer");
+                init_stage = Init_GUI;
+                break;
+            }
+        }
+
         handle_mouse_cursor();
         handle_menu();
         handle_window_resizable();
@@ -677,13 +690,10 @@ static void sdl_events_app(const SDL_Event* event)
             {
                 current_display_id = new_display;
                 display_check_mixed_refresh_rates();
-                if (config_video.sync_mode != config_VideoSync_Disabled && !display_is_vsync_forced_off())
-                    display_recreate_gl_context();
-                else
-                {
-                    display_request_gl_context_recreate();
+                pending_gl_context_recreate = true;
+
+                if (config_video.sync_mode == config_VideoSync_Disabled || display_is_vsync_forced_off())
                     display_update_frame_pacing();
-                }
             }
             break;
         }

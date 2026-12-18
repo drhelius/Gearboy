@@ -44,7 +44,6 @@ static bool emu_frame_skipped = false;
 static int last_vsync_state = -1;
 static bool multi_monitor_mixed_refresh = false;
 static bool last_link_cable_connected = false;
-static bool pending_gl_context_recreate = false;
 static bool swap_divider_unsupported = false;
 static int swap_divider_frames = 0;
 static Uint64 swap_divider_start = 0;
@@ -315,30 +314,69 @@ bool display_should_run_catch_up_frame(void)
     return true;
 }
 
-void display_request_gl_context_recreate(void)
+static bool display_init_gl_context(SDL_GLContext context)
 {
-    pending_gl_context_recreate = true;
+    if (!SDL_GL_MakeCurrent(application_sdl_window, context))
+    {
+        Error("Could not bind OpenGL context: %s", SDL_GetError());
+        return false;
+    }
+
+    if (!ImGui_ImplSDL3_InitForOpenGL(application_sdl_window, context))
+    {
+        Error("Failed to initialize ImGui for SDL3");
+        return false;
+    }
+
+    if (!ogl_renderer_init())
+    {
+        Error("Failed to initialize renderer");
+        ImGui_ImplSDL3_Shutdown();
+        return false;
+    }
+
+    return true;
 }
 
-void display_recreate_gl_context(void)
+bool display_recreate_gl_context(void)
 {
-    ogl_renderer_destroy();
-    ImGui_ImplSDL3_Shutdown();
+    SDL_GLContext candidate = SDL_GL_CreateContext(application_sdl_window);
 
-    SDL_GLContext old_context = display_gl_context;
-    display_gl_context = SDL_GL_CreateContext(application_sdl_window);
-
-    if (display_gl_context)
+    if (!candidate || !SDL_GL_MakeCurrent(application_sdl_window, candidate) ||
+        !SDL_GL_MakeCurrent(application_sdl_window, display_gl_context))
     {
-        SDL_GL_MakeCurrent(application_sdl_window, display_gl_context);
-        SDL_GL_DestroyContext(old_context);
+        Error("Could not switch OpenGL contexts: %s", SDL_GetError());
+        if (candidate)
+            SDL_GL_DestroyContext(candidate);
 
-        last_vsync_state = -1;
-        display_use_vsync_if_enabled();
-
-        ImGui_ImplSDL3_InitForOpenGL(application_sdl_window, display_gl_context);
-        ogl_renderer_init();
+        if (SDL_GL_GetCurrentContext() != display_gl_context &&
+            !SDL_GL_MakeCurrent(application_sdl_window, display_gl_context))
+        {
+            ImGui_ImplSDL3_Shutdown();
+            return false;
+        }
     }
+    else
+    {
+        ogl_renderer_destroy();
+        ImGui_ImplSDL3_Shutdown();
+
+        if (display_init_gl_context(candidate))
+        {
+            SDL_GL_DestroyContext(display_gl_context);
+            display_gl_context = candidate;
+        }
+        else
+        {
+            SDL_GL_DestroyContext(candidate);
+            if (!display_init_gl_context(display_gl_context))
+                return false;
+        }
+    }
+
+    last_vsync_state = -1;
+    display_use_vsync_if_enabled();
+    return true;
 }
 
 static bool display_is_vrr_enabled(void)

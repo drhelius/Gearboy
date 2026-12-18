@@ -162,7 +162,8 @@ void gui_destroy(void)
     gui_debug_auto_save_settings();
     gui_debug_destroy();
     ImPlot::DestroyContext();
-    ImGui::DestroyContext();
+    if (!ImGui::GetIO().BackendRendererUserData)
+        ImGui::DestroyContext();
 }
 
 void gui_render(void)
