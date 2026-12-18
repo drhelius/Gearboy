@@ -528,8 +528,8 @@ void GearboyCore::ApplySerialDevice(bool link_connected)
     }
     else if (m_pPS2Keyboard)
     {
-        m_pProcessor->SetLinkCableCallbacks(PS2Keyboard::StateCallback, PS2Keyboard::StartCallback,
-            PS2Keyboard::PollCallback, NULL, m_pPS2Keyboard);
+        m_pProcessor->SetLinkCableCallbacks(PS2Keyboard::StateCallback, NULL,
+            PS2Keyboard::PollCallback, NULL, m_pPS2Keyboard, true);
     }
     else
     {

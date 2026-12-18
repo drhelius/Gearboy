@@ -165,7 +165,8 @@ public:
     void NotifySerialDataWrite(u8 value);
     void NotifySerialControlWrite(u8 value);
     void SetLinkCableCallbacks(GB_LinkCableStateCallback state_callback, GB_LinkCableStartCallback start_callback,
-        GB_LinkCablePollCallback poll_callback, GB_LinkCableSyncCallback sync_callback, void* user_data);
+        GB_LinkCablePollCallback poll_callback, GB_LinkCableSyncCallback sync_callback, void* user_data,
+        bool single_bit = false);
     bool IsLinkCableConnected() const;
     void SetSerialConnected(bool connected, bool link_connected, u64 current_cycle);
     void ResetSerialDevice();
@@ -231,6 +232,7 @@ private:
     GB_LinkCablePollCallback m_link_cable_poll_callback;
     GB_LinkCableSyncCallback m_link_cable_sync_callback;
     void* m_link_cable_user_data;
+    bool m_bSerialSingleBit;
     bool m_bLinkCableConnected;
     bool m_bSerialConnected;
     u64 m_iLinkCableNextSyncCycle;
