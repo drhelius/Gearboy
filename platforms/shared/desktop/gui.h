@@ -59,6 +59,7 @@ enum gui_ShortCutEvent
     gui_ShortcutVideoRecording,
     gui_ShortcutFullscreen,
     gui_ShortcutCaptureMouse,
+    gui_ShortcutCaptureKeyboard,
     gui_ShortcutDebugStepOver,
     gui_ShortcutDebugStepInto,
     gui_ShortcutDebugStepOut,
@@ -82,9 +83,8 @@ struct gui_HotkeyMapping
     bool allow_repeat;
 };
 
-#define GUI_HOTKEY_MAP_COUNT 28
-
-const gui_HotkeyMapping gui_hotkey_map[GUI_HOTKEY_MAP_COUNT] = {
+const gui_HotkeyMapping gui_hotkey_map[] =
+{
     {gui_ShortcutOpenROM, config_HotkeyIndex_OpenROM, false},
     {gui_ShortcutReloadROM, config_HotkeyIndex_ReloadROM, false},
     {gui_ShortcutReset, config_HotkeyIndex_Reset, false},
@@ -102,6 +102,7 @@ const gui_HotkeyMapping gui_hotkey_map[GUI_HOTKEY_MAP_COUNT] = {
     {gui_ShortcutVideoRecording, config_HotkeyIndex_VideoRecording, false},
     {gui_ShortcutFullscreen, config_HotkeyIndex_Fullscreen, false},
     {gui_ShortcutCaptureMouse, config_HotkeyIndex_CaptureMouse, false},
+    {gui_ShortcutCaptureKeyboard, config_HotkeyIndex_CaptureKeyboard, false},
     {gui_ShortcutShowMainMenu, config_HotkeyIndex_ShowMainMenu, false},
     {gui_ShortcutScanBarcode, config_HotkeyIndex_ScanBarcode, false},
     {gui_ShortcutDebugStepInto, config_HotkeyIndex_DebugStepInto, true},

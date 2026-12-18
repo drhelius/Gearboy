@@ -92,6 +92,24 @@ struct retro_core_option_v2_category option_cats_us[] = {
 struct retro_core_option_v2_definition option_defs_us[] = {
 
     {
+        "gearboy_ps2_keyboard",
+        "PS/2 Keyboard Mode (restart)",
+        NULL,
+        "Auto detects LSDj and ROMs with PS/2 keyboard support in the XT header. Enabled forces attachment. "
+        "Game Link reserves the serial port. In RetroArch, use Game Focus to type without triggering hotkeys "
+        "or keyboard bindings for the RetroPad.",
+        NULL,
+        "input",
+        {
+            { "Auto",     NULL },
+            { "Disabled", NULL },
+            { "Enabled",  NULL },
+            { NULL, NULL }
+        },
+        "Auto"
+    },
+
+    {
         "gearboy_barcode_boy",
         "Barcode Boy Mode (restart)",
         NULL,

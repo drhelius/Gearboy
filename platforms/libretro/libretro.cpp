@@ -35,6 +35,7 @@
 #include "libretro_core_options.h"
 #include "libretro_link.h"
 #include "libretro_barcode.h"
+#include "libretro_ps2_keyboard.h"
 
 #define GB_VIDEO_WIDTH 160
 #define GB_VIDEO_HEIGHT 144
@@ -110,6 +111,7 @@ static int link_audio = 0;
 static bool link_subsystem = false;
 static bool game_loaded = false;
 static bool barcode_enabled = false;
+static bool ps2_keyboard_enabled = false;
 static Cartridge::CartridgeTypes mapper = Cartridge::CartridgeNotSupported;
 static const retro_vfs_interface* vfs_interface = NULL;
 static std::vector<std::string> libretro_cheats;
@@ -328,6 +330,7 @@ void retro_set_environment(retro_environment_t cb)
     cb(RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO, (void*)subsystems);
 
     libretro_barcode_init(environ_cb, option_defs_us);
+    libretro_ps2_keyboard_init(environ_cb);
     libretro_set_core_options(environ_cb, &categories_supported);
 }
 
@@ -501,8 +504,10 @@ static void update_input(GearboyCore* target, unsigned port, int player)
         }
     }
 
-    if (barcode_enabled && port == 0)
+    if (port == 0 && barcode_enabled)
         libretro_barcode_update_input((u16)ib);
+    else if (port == 0 && ps2_keyboard_enabled)
+        libretro_ps2_keyboard_update_input();
 
     bool raw_up = (ib & (1 << RETRO_DEVICE_ID_JOYPAD_UP)) != 0;
     bool raw_down = (ib & (1 << RETRO_DEVICE_ID_JOYPAD_DOWN)) != 0;
@@ -719,9 +724,31 @@ static void update_sensors(void)
     }
 }
 
+static void check_serial_device_variables(void)
+{
+    bool barcode_was_forced = game_loaded && libretro_barcode_get_mode() == GB_BarcodeBoyMode_Enabled;
+
+    libretro_barcode_check_variables();
+    libretro_ps2_keyboard_check_variables();
+
+    if (libretro_barcode_get_mode() != GB_BarcodeBoyMode_Enabled ||
+        libretro_ps2_keyboard_get_mode() != GB_PS2KeyboardMode_Enabled)
+        return;
+
+    const char* key = barcode_was_forced ? "gearboy_barcode_boy" : "gearboy_ps2_keyboard";
+    struct retro_variable mode = { key, "Auto" };
+    if (!environ_cb(RETRO_ENVIRONMENT_SET_VARIABLE, &mode))
+        return;
+
+    if (barcode_was_forced)
+        libretro_barcode_check_variables();
+    else
+        libretro_ps2_keyboard_check_variables();
+}
+
 static void check_variables(void)
 {
-    libretro_barcode_check_variables();
+    check_serial_device_variables();
 
     struct retro_variable var = {0};
 
@@ -1250,6 +1277,7 @@ void retro_reset(void)
     if (!game_loaded)
         return;
 
+    libretro_ps2_keyboard_reset();
     check_variables();
     apply_variables();
 
@@ -1303,6 +1331,7 @@ static bool load_game(const struct retro_game_info* info, const struct retro_gam
         core->SetSGBEnabled(instance_count == 1 && sgb_enabled);
         core->SetSGBAllGames(sgb_all_games);
         core->SetBarcodeBoyMode(instance_count == 1 ? libretro_barcode_get_mode() : GB_BarcodeBoyMode_Disabled);
+        core->SetPS2KeyboardMode(instance_count == 1 ? libretro_ps2_keyboard_get_mode() : GB_PS2KeyboardMode_Disabled);
 
         if (!load_rom(core, roms[i]))
         {
@@ -1312,7 +1341,26 @@ static bool load_game(const struct retro_game_info* info, const struct retro_gam
         }
     }
 
-    barcode_enabled = libretro_barcode_load(instance_count == 1 ? instances[0].core : NULL);
+    enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_RGB565;
+    if (!environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &fmt))
+    {
+        log_cb(RETRO_LOG_INFO, "RETRO_PIXEL_FORMAT_RGB565 is not supported.\n");
+        retro_unload_game();
+        return false;
+    }
+
+    GearboyCore* single_core = instance_count == 1 ? instances[0].core : NULL;
+    if (single_core && single_core->IsPS2KeyboardEnabled())
+    {
+        ps2_keyboard_enabled = libretro_ps2_keyboard_load(single_core);
+        if (!ps2_keyboard_enabled)
+        {
+            log_cb(RETRO_LOG_WARN, "Frontend does not support PS/2 keyboard input.\n");
+            single_core->SetPS2KeyboardMode(GB_PS2KeyboardMode_Disabled);
+        }
+    }
+
+    barcode_enabled = libretro_barcode_load(single_core);
 
     struct retro_input_descriptor desc[] = {
         { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,   "Left" },
@@ -1352,15 +1400,6 @@ static bool load_game(const struct retro_game_info* info, const struct retro_gam
     };
 
     environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, desc);
-
-    enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_RGB565;
-    
-    if (!environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &fmt))
-    {
-        log_cb(RETRO_LOG_INFO, "RETRO_PIXEL_FORMAT_RGB565 is not supported.\n");
-        retro_unload_game();
-        return false;
-    }
 
     snprintf(retro_game_path, sizeof(retro_game_path), "%s", info->path ? info->path : "");
 
@@ -1447,6 +1486,9 @@ void retro_unload_game(void)
     libretro_barcode_unload();
     barcode_enabled = false;
 
+    libretro_ps2_keyboard_unload();
+    ps2_keyboard_enabled = false;
+
     if (game_loaded && link_cable && !link_subsystem)
         link_cable->PersistentMemory(true, vfs_interface);
 
@@ -1490,6 +1532,9 @@ size_t retro_serialize_size(void)
     if (barcode_enabled)
         return libretro_barcode_get_state_size();
 
+    if (ps2_keyboard_enabled)
+        return libretro_ps2_keyboard_get_state_size();
+
     size_t size = 0;
     instances[0].core->SaveState(NULL, size);
     return size;
@@ -1503,6 +1548,9 @@ bool retro_serialize(void *data, size_t size)
     if (barcode_enabled)
         return libretro_barcode_save_state(data, size);
 
+    if (ps2_keyboard_enabled)
+        return libretro_ps2_keyboard_save_state(data, size);
+
     return link_cable ? link_cable->SaveState(data, size) : instances[0].core->SaveState(reinterpret_cast<u8*>(data), size);
 }
 
@@ -1513,6 +1561,9 @@ bool retro_unserialize(const void *data, size_t size)
 
     if (barcode_enabled)
         return libretro_barcode_load_state(data, size);
+
+    if (ps2_keyboard_enabled)
+        return libretro_ps2_keyboard_load_state(data, size);
 
     return link_cable ? link_cable->LoadState(data, size) : instances[0].core->LoadState(reinterpret_cast<const u8*>(data), size);
 }

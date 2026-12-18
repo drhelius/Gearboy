@@ -118,12 +118,15 @@ GearboyCore::GearboyCore()
     m_master_clock_cycles = 0;
     m_link_cable_cycles = 0;
     m_pBarcodeBoy = NULL;
+    m_pPS2Keyboard = NULL;
     m_BarcodeBoyMode = GB_BarcodeBoyMode_Auto;
+    m_PS2KeyboardMode = GB_PS2KeyboardMode_Auto;
     memset(&m_LinkCableCallbacks, 0, sizeof(m_LinkCableCallbacks));
 }
 
 GearboyCore::~GearboyCore()
 {
+    SafeDelete(m_pPS2Keyboard);
     SafeDelete(m_pBarcodeBoy);
     SafeDelete(m_pMBC6MemoryRule);
     SafeDelete(m_pMBC5MemoryRule);
@@ -321,20 +324,21 @@ bool GearboyCore::LoadROM(const char* szFilePath, bool forceDMG,
         m_pProcessor->DisassembleNextOPCode();
 #endif
 
-        if (!romTypeOK && m_pCartridge->IsSoftpatchApplied())
+        if (romTypeOK)
+            return true;
+
+        if (m_pCartridge->IsSoftpatchApplied())
         {
             Error("Media rejected after applying IPS patch %s. Loading unpatched media.", m_pCartridge->GetSoftpatchPath());
             return LoadROM(szFilePath, forceDMG, forceType, forceGBA, false);
         }
-        else if (!romTypeOK)
-        {
-            Log("There was a problem with the cartridge header. File: %s...", szFilePath);
-        }
 
-        return romTypeOK;
+        Log("There was a problem with the cartridge header. File: %s...", szFilePath);
+        m_pCartridge->Reset();
     }
-    else
-        return false;
+
+    ApplySerialDevice(m_pProcessor->IsLinkCableConnected());
+    return false;
 }
 
 bool GearboyCore::LoadROMFromBuffer(const u8* buffer, int size, bool forceDMG, Cartridge::CartridgeTypes forceType, bool forceGBA)
@@ -350,15 +354,15 @@ bool GearboyCore::LoadROMFromBuffer(const u8* buffer, int size, bool forceDMG, C
         m_pMemory->LoadBank0and1FromROM(m_pCartridge->GetTheROM());
         bool romTypeOK = AddMemoryRules(forceType);
 
-        if (!romTypeOK)
-        {
-            Log("There was a problem with the cartridge header.");
-        }
+        if (romTypeOK)
+            return true;
 
-        return romTypeOK;
+        Log("There was a problem with the cartridge header.");
     }
-    else
-        return false;
+
+    m_pCartridge->Reset();
+    ApplySerialDevice(m_pProcessor->IsLinkCableConnected());
+    return false;
 }
 
 Memory* GearboyCore::GetMemory()
@@ -425,7 +429,7 @@ void GearboyCore::SetLinkCableCallbacks(GB_LinkCableStateCallback state_callback
     m_LinkCableCallbacks.sync = sync_callback;
     m_LinkCableCallbacks.user_data = user_data;
 
-    if (!m_pBarcodeBoy)
+    if (GetSerialDevice() == SerialDevice_None)
         m_pProcessor->SetLinkCableCallbacks(state_callback, start_callback, poll_callback, sync_callback, user_data);
 }
 
@@ -466,33 +470,100 @@ GB_BarcodeBoyResult GearboyCore::ScanBarcode(const char* barcode)
     return m_pBarcodeBoy->ScanBarcode(barcode);
 }
 
+void GearboyCore::SetPS2KeyboardMode(GB_PS2KeyboardMode mode)
+{
+    if (mode < GB_PS2KeyboardMode_Auto || mode > GB_PS2KeyboardMode_Enabled)
+        mode = GB_PS2KeyboardMode_Auto;
+
+    m_PS2KeyboardMode = mode;
+    ApplySerialDevice(m_pProcessor->IsLinkCableConnected());
+}
+
+bool GearboyCore::IsPS2KeyboardEnabled() const
+{
+    return m_pPS2Keyboard != NULL;
+}
+
+bool GearboyCore::QueuePS2KeyboardScanCodes(const u8* codes, unsigned count, u16 key, bool down)
+{
+    if (!m_pPS2Keyboard || !m_pCartridge->IsLoadedROM())
+        return false;
+
+    return m_pPS2Keyboard->QueueScanCodes(codes, count, key, down);
+}
+
+u16 GearboyCore::GetPS2KeyboardHeldKey(unsigned index) const
+{
+    return m_pPS2Keyboard ? m_pPS2Keyboard->GetHeldKey(index) : 0;
+}
+
+GearboyCore::SerialDevice GearboyCore::GetSerialDevice() const
+{
+    if (m_pBarcodeBoy)
+        return SerialDevice_BarcodeBoy;
+
+    if (m_pPS2Keyboard)
+        return SerialDevice_PS2Keyboard;
+
+    return SerialDevice_None;
+}
+
+void GearboyCore::ResetSerialDevice()
+{
+    if (m_pBarcodeBoy)
+        m_pBarcodeBoy->Reset();
+    else if (m_pPS2Keyboard)
+        m_pPS2Keyboard->Reset();
+
+    ApplySerialDevice(m_pProcessor->IsLinkCableConnected());
+}
+
 void GearboyCore::ApplySerialDevice(bool link_connected)
 {
-    bool barcode_enabled = !link_connected && m_pCartridge->IsLoadedROM() &&
-        (m_BarcodeBoyMode == GB_BarcodeBoyMode_Enabled ||
-        (m_BarcodeBoyMode == GB_BarcodeBoyMode_Auto && m_pCartridge->IsBarcodeBoySupported()));
+    SerialDevice device = SerialDevice_None;
 
-    if (barcode_enabled != IsBarcodeBoyEnabled())
+    if (!link_connected && m_pCartridge->IsLoadedROM())
+    {
+        if (m_BarcodeBoyMode == GB_BarcodeBoyMode_Enabled)
+            device = SerialDevice_BarcodeBoy;
+        else if (m_PS2KeyboardMode == GB_PS2KeyboardMode_Enabled)
+            device = SerialDevice_PS2Keyboard;
+        else if (m_BarcodeBoyMode == GB_BarcodeBoyMode_Auto && m_pCartridge->IsBarcodeBoySupported())
+            device = SerialDevice_BarcodeBoy;
+        else if (m_PS2KeyboardMode == GB_PS2KeyboardMode_Auto && m_pCartridge->IsPS2KeyboardSupported())
+            device = SerialDevice_PS2Keyboard;
+    }
+
+    if (device != GetSerialDevice())
     {
         m_pProcessor->ResetSerialDevice();
         SafeDelete(m_pBarcodeBoy);
+        SafeDelete(m_pPS2Keyboard);
 
-        if (barcode_enabled)
+        if (device == SerialDevice_BarcodeBoy)
             m_pBarcodeBoy = new BarcodeBoy();
+        else if (device == SerialDevice_PS2Keyboard)
+            m_pPS2Keyboard = new PS2Keyboard();
     }
 
-    if (barcode_enabled)
+    if (m_pBarcodeBoy)
     {
         m_pProcessor->SetLinkCableCallbacks(BarcodeBoy::StateCallback, BarcodeBoy::StartCallback,
             BarcodeBoy::PollCallback, NULL, m_pBarcodeBoy);
-        m_pProcessor->SetSerialConnected(true, false, m_link_cable_cycles);
+    }
+    else if (m_pPS2Keyboard)
+    {
+        m_pProcessor->SetLinkCableCallbacks(PS2Keyboard::StateCallback, NULL,
+            PS2Keyboard::PollCallback, NULL, m_pPS2Keyboard, true);
     }
     else
     {
         m_pProcessor->SetLinkCableCallbacks(m_LinkCableCallbacks.state, m_LinkCableCallbacks.start,
             m_LinkCableCallbacks.poll, m_LinkCableCallbacks.sync, m_LinkCableCallbacks.user_data);
-        m_pProcessor->SetSerialConnected(link_connected, link_connected, m_link_cable_cycles);
     }
+
+    m_pProcessor->SetSerialConnected(link_connected || device != SerialDevice_None, link_connected,
+        m_link_cable_cycles);
 }
 
 void GearboyCore::SynchronizeLinkCable()
@@ -997,8 +1068,8 @@ bool GearboyCore::SaveState(std::ostream& stream, size_t& size, bool screenshot)
         u8 sgb_marker = m_bSGB ? 1 : 0;
         stream.write(reinterpret_cast<const char*>(&sgb_marker), sizeof(sgb_marker));
 
-        u8 barcode_marker = m_pBarcodeBoy ? 1 : 0;
-        stream.write((const char*)&barcode_marker, sizeof(barcode_marker));
+        u8 serial_device = GetSerialDevice();
+        stream.write((const char*)&serial_device, sizeof(serial_device));
 
         u32 rom_crc = m_pCartridge->GetCRC();
         stream.write(reinterpret_cast<const char*>(&rom_crc), sizeof(rom_crc));
@@ -1014,8 +1085,12 @@ bool GearboyCore::SaveState(std::ostream& stream, size_t& size, bool screenshot)
             m_pSGB->SaveState(stream);
 
         if (m_pBarcodeBoy)
-        {
             m_pBarcodeBoy->SaveState(stream);
+        else if (m_pPS2Keyboard)
+            m_pPS2Keyboard->SaveState(stream);
+
+        if (serial_device != SerialDevice_None)
+        {
             stream.write((const char*)&m_link_cable_cycles, sizeof(m_link_cable_cycles));
             m_pProcessor->SaveSerialState(stream);
         }
@@ -1176,8 +1251,8 @@ bool GearboyCore::LoadState(std::istream& stream)
 
     GB_SaveState_Header_Libretro header = {};
     bool is_desktop_savestate = false;
-    bool state_has_barcode = false;
-    size_t barcode_state_offset = 0;
+    u8 serial_device = SerialDevice_None;
+    size_t device_state_offset = 0;
 
     // Try desktop header first (larger, contains all info)
     GB_SaveState_Header desktop_header;
@@ -1313,13 +1388,16 @@ bool GearboyCore::LoadState(std::istream& stream)
 
     if (header.version >= 105)
     {
-        u8 barcode_marker = 0;
-        stream.read((char*)&barcode_marker, sizeof(barcode_marker));
-
-        if (!stream.good() || barcode_marker > 1)
+        stream.read((char*)&serial_device, sizeof(serial_device));
+        if (!stream.good() || serial_device > SerialDevice_PS2Keyboard ||
+            (serial_device == SerialDevice_PS2Keyboard && header.version < 118))
             return false;
 
-        state_has_barcode = barcode_marker != 0;
+        if (serial_device != SerialDevice_None && serial_device != GetSerialDevice())
+        {
+            Log("Save state requires a matching serial device");
+            return false;
+        }
     }
 
     if (header.version >= 116)
@@ -1334,7 +1412,8 @@ bool GearboyCore::LoadState(std::istream& stream)
         }
     }
 
-    if (state_has_barcode)
+    u64 link_cycle = 0;
+    if (serial_device != SerialDevice_None)
     {
         streampos core_state_offset = stream.tellg();
         size_t trailer_size = is_desktop_savestate ? sizeof(desktop_header) : sizeof(header);
@@ -1347,27 +1426,32 @@ bool GearboyCore::LoadState(std::istream& stream)
             trailer_size += desktop_header.screenshot_size;
         }
 
-        const size_t barcode_state_size = BarcodeBoy::k_state_size + sizeof(m_link_cable_cycles) +
-            Processor::k_serial_state_size;
+        size_t device_size = m_pBarcodeBoy ? BarcodeBoy::k_state_size : PS2Keyboard::k_state_size;
+        size_t serial_size = device_size + sizeof(m_link_cable_cycles) + Processor::k_serial_state_size;
 
-        if (!m_pBarcodeBoy || size < trailer_size + barcode_state_size)
-        {
-            Log("Barcode Boy state requires an attached reader and complete peripheral data");
-            return false;
-        }
-
-        barcode_state_offset = size - trailer_size - barcode_state_size;
-        stream.seekg(barcode_state_offset, ios::beg);
-
-        BarcodeBoy barcode_boy;
-
-        if (!barcode_boy.LoadState(stream))
+        if (size - trailer_size < serial_size + (size_t)core_state_offset)
             return false;
 
-        stream.seekg(sizeof(m_link_cable_cycles), ios::cur);
+        device_state_offset = size - trailer_size - serial_size;
+        stream.seekg(device_state_offset + device_size, ios::beg);
 
+        stream.read((char*)&link_cycle, sizeof(link_cycle));
         if (!m_pProcessor->LoadSerialState(stream, false))
             return false;
+
+        stream.seekg(device_state_offset, ios::beg);
+        if (m_pBarcodeBoy)
+        {
+            BarcodeBoy barcode_boy;
+            if (!barcode_boy.LoadState(stream))
+                return false;
+        }
+        else
+        {
+            PS2Keyboard keyboard;
+            if (!keyboard.LoadState(stream, link_cycle))
+                return false;
+        }
 
         stream.seekg(core_state_offset);
     }
@@ -1386,21 +1470,26 @@ bool GearboyCore::LoadState(std::istream& stream)
         m_pInput->SetCurrentPlayer(m_pSGB->GetCurrentPlayer());
     }
 
-    if (state_has_barcode)
+    if (serial_device != SerialDevice_None)
     {
-        if ((size_t)stream.tellg() != barcode_state_offset || !m_pBarcodeBoy->LoadState(stream))
+        if ((size_t)stream.tellg() != device_state_offset)
             return false;
 
-        stream.read((char*)&m_link_cable_cycles, sizeof(m_link_cable_cycles));
+        if (m_pBarcodeBoy && !m_pBarcodeBoy->LoadState(stream))
+            return false;
 
+        if (m_pPS2Keyboard && !m_pPS2Keyboard->LoadState(stream, link_cycle))
+            return false;
+
+        stream.seekg(sizeof(link_cycle), ios::cur);
         if (!m_pProcessor->LoadSerialState(stream))
             return false;
-    }
-    else if (m_pBarcodeBoy)
-        m_pBarcodeBoy->Reset();
 
-    if (m_pBarcodeBoy)
+        m_link_cable_cycles = link_cycle;
         ApplySerialDevice(false);
+    }
+    else if (GetSerialDevice() != SerialDevice_None)
+        ResetSerialDevice();
 
     return true;
 }
@@ -1508,11 +1597,8 @@ bool GearboyCore::LoadStateLegacy(std::istream& stream, size_t size)
     m_pMemory->GetCurrentRule()->LoadState(stream, GB_SAVESTATE_LEGACY_VERSION);
     m_pMemory->RefreshDirectROMPages();
 
-    if (m_pBarcodeBoy)
-    {
-        m_pBarcodeBoy->Reset();
-        ApplySerialDevice(false);
-    }
+    if (GetSerialDevice() != SerialDevice_None)
+        ResetSerialDevice();
 
     return true;
 }
@@ -2108,10 +2194,7 @@ void GearboyCore::Reset(bool bCGB, bool bGBA)
         m_pSGB->StartNonSGBCartridge();
     m_pIORegistersMemoryRule->SetSGB(m_bSGB ? m_pSGB : NULL);
 
-    if (m_pBarcodeBoy)
-        m_pBarcodeBoy->Reset();
-
-    ApplySerialDevice(m_pProcessor->IsLinkCableConnected());
+    ResetSerialDevice();
 
     if (m_bSGB)
         Log("Reset: Super Game Boy mode enabled");

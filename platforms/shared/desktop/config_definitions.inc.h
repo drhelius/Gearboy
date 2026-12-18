@@ -193,6 +193,7 @@ static inline void process(config_Operation operation)
     CONFIG_INT("Emulator", "MCPTCPPort", config_emulator.mcp_tcp_port, 7777);
     CONFIG_STRING_NOT_EMPTY("Emulator", "MCPHTTPAddress", config_emulator.mcp_http_address, "127.0.0.1");
     CONFIG_INT_RANGE("Emulator", "BarcodeBoy", config_emulator.barcode_boy_mode, 0, 0, 2);
+    CONFIG_INT_RANGE("Emulator", "PS2Keyboard", config_emulator.ps2_keyboard_mode, 0, 0, 2);
     CONFIG_INT_RANGE("Emulator", "LinkCableSession", config_emulator.link_cable_session, 1, 1, 255);
 #if defined(_WIN32)
     CONFIG_INT_RANGE("Emulator", "LinkCableStallUs", config_emulator.link_cable_stall_us, 5000, 1000, 10000);
@@ -364,6 +365,8 @@ static inline void process(config_Operation operation)
     CONFIG_HOTKEY("Mute", config_hotkeys[config_HotkeyIndex_Mute], SDL_SCANCODE_U, CONFIG_PRIMARY_KMOD);
     CONFIG_HOTKEY("ScanBarcode", config_hotkeys[config_HotkeyIndex_ScanBarcode], SDL_SCANCODE_B, CONFIG_PRIMARY_KMOD);
     CONFIG_HOTKEY("VideoRecording", config_hotkeys[config_HotkeyIndex_VideoRecording], SDL_SCANCODE_V, (SDL_Keymod)(CONFIG_PRIMARY_KMOD | SDL_KMOD_SHIFT));
+    CONFIG_HOTKEY("CaptureKeyboard", config_hotkeys[config_HotkeyIndex_CaptureKeyboard],
+        SDL_SCANCODE_CAPSLOCK, SDL_KMOD_NONE);
 }
 
 //**************************************
@@ -389,6 +392,22 @@ static void before_read(int file_version)
 static void after_read(int file_version)
 {
     UNUSED(file_version);
+
+    config_Hotkey& capture = config_hotkeys[config_HotkeyIndex_CaptureKeyboard];
+    if (capture.key == SDL_SCANCODE_CAPSLOCK && capture.mod == SDL_KMOD_NONE)
+    {
+        for (int i = 0; i < config_HotkeyIndex_COUNT; i++)
+        {
+            const config_Hotkey& other = config_hotkeys[i];
+            if (i == config_HotkeyIndex_CaptureKeyboard || other.key != capture.key || other.mod != capture.mod)
+                continue;
+
+            capture.key = SDL_SCANCODE_UNKNOWN;
+            config_update_hotkey_string(&capture);
+            break;
+        }
+    }
+
     sync_shader_preset_parameter_defaults();
 }
 
@@ -416,6 +435,10 @@ static void after_defaults(void)
 
 static void normalize(void)
 {
+    if (config_emulator.barcode_boy_mode == GB_BarcodeBoyMode_Enabled &&
+        config_emulator.ps2_keyboard_mode == GB_PS2KeyboardMode_Enabled)
+        config_emulator.ps2_keyboard_mode = GB_PS2KeyboardMode_Auto;
+
 #if defined(GEARBOY_DISABLE_DISASSEMBLER)
     config_debug.debug = false;
 #endif

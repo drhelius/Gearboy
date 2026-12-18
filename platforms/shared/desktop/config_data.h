@@ -104,6 +104,7 @@ struct config_Emulator
     int mcp_tcp_port;
     std::string mcp_http_address;
     int barcode_boy_mode;
+    int ps2_keyboard_mode;
     int link_cable_session;
     int link_cable_stall_us;
     int tilt_source;
@@ -240,6 +241,7 @@ enum config_HotkeyIndex
     config_HotkeyIndex_Mute,
     config_HotkeyIndex_ScanBarcode,
     config_HotkeyIndex_VideoRecording,
+    config_HotkeyIndex_CaptureKeyboard,
     config_HotkeyIndex_COUNT
 };
 

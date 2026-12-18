@@ -26,6 +26,7 @@
 #include "fonts/IconsMaterialDesign.h"
 #include "config.h"
 #include "application.h"
+#include "events.h"
 #include "emu.h"
 #include "ogl_renderer.h"
 #include "utils.h"
@@ -144,6 +145,7 @@ void gui_apply_settings(void)
     emu_video_no_sprite_limit(config_video.sprite_limit);
     emu_set_disassembler_syntax(config_debug.dis_syntax);
     emu_set_barcode_boy_mode(config_emulator.barcode_boy_mode);
+    emu_set_ps2_keyboard_mode(config_emulator.ps2_keyboard_mode);
     emu_link_cable_set_normal_barrier_stall_us((u32)config_emulator.link_cable_stall_us);
 
     strncpy_fit(gui_savefiles_path, config_emulator.savefiles_path.c_str(), sizeof(gui_savefiles_path));
@@ -267,6 +269,9 @@ void gui_shortcut(gui_ShortCutEvent event)
         config_emulator.capture_mouse = !config_emulator.capture_mouse;
         gui_notify(gui_NotificationInfo, ICON_MD_MOUSE,
             config_emulator.capture_mouse ? "Mouse captured" : "Mouse released", NULL, "mouse", gui_NotificationDurationShort);
+        break;
+    case gui_ShortcutCaptureKeyboard:
+        events_set_keyboard_capture(!events_is_keyboard_captured());
         break;
     case gui_ShortcutDebugStepOver:
         if (config_debug.debug)

@@ -51,6 +51,7 @@ Processor::Processor(Memory* pMemory)
     m_link_cable_poll_callback = NULL;
     m_link_cable_sync_callback = NULL;
     m_link_cable_user_data = NULL;
+    m_bSerialSingleBit = false;
     m_bLinkCableConnected = false;
     m_bSerialConnected = false;
     ResetSerialRuntime();
@@ -444,13 +445,14 @@ void Processor::NotifySerialControlWrite(u8 value)
 void Processor::SetLinkCableCallbacks(GB_LinkCableStateCallback state_callback,
     GB_LinkCableStartCallback start_callback,
     GB_LinkCablePollCallback poll_callback,
-    GB_LinkCableSyncCallback sync_callback, void* user_data)
+    GB_LinkCableSyncCallback sync_callback, void* user_data, bool single_bit)
 {
     m_link_cable_state_callback = state_callback;
     m_link_cable_start_callback = start_callback;
     m_link_cable_poll_callback = poll_callback;
     m_link_cable_sync_callback = sync_callback;
     m_link_cable_user_data = user_data;
+    m_bSerialSingleBit = single_bit;
 }
 
 void Processor::SetSerialConnected(bool connected, bool link_connected, u64 current_cycle)
@@ -577,19 +579,46 @@ u32 Processor::GetFirstSerialShiftCycles(bool fast_cgb) const
     return first_shift_cycles >> m_iSpeedMultiplier;
 }
 
+void Processor::PollExternalSerialBits(u64 current_cycle)
+{
+    if (m_iSerialBit < 0 || m_iSerialBit > 7 || (m_pMemory->Retrieve(0xFF02) & 0x81) != 0x80)
+        return;
+
+    GB_LinkCableTransfer transfer = {};
+    while (m_bSerialWaitingExternal && m_link_cable_poll_callback(current_cycle, &transfer, m_link_cable_user_data))
+    {
+        m_iSerialNextShiftCycle = transfer.first_shift_cycle;
+
+        if (m_iSerialBit == 0)
+        {
+            m_iSerialIncomingByte = 0;
+            m_iSerialOutgoingByte = m_pMemory->Retrieve(0xFF01);
+            m_iSerialRequestCycle = transfer.request_cycle;
+            m_iSerialBitCycles = transfer.bit_cycles;
+            m_iSerialTransferId++;
+            TraceSerialEvent(TRACE_SERIAL_TRANSFER_START, transfer.first_shift_cycle);
+        }
+
+        m_iSerialIncomingByte |= (transfer.incoming_byte & 1) << (7 - m_iSerialBit);
+        ShiftSerialBit(transfer.first_shift_cycle);
+    }
+}
+
 void Processor::PollExternalSerialTransfer(u64 current_cycle)
 {
     if (!m_bSerialConnected || !m_link_cable_poll_callback || !m_bSerialWaitingExternal || m_bSerialTransferActive)
+        return;
+
+    if (m_bSerialSingleBit)
     {
+        PollExternalSerialBits(current_cycle);
         return;
     }
 
     GB_LinkCableTransfer transfer = {};
 
     if (!m_link_cable_poll_callback(current_cycle, &transfer, m_link_cable_user_data))
-    {
         return;
-    }
 
     u8 sc = m_pMemory->Retrieve(0xFF02);
     if ((sc & 0x81) != 0x80 || transfer.bit_cycles == 0)
@@ -659,7 +688,7 @@ void Processor::RestoreSerialTransfer(u64 current_cycle)
 
 void Processor::ShiftSerialBit(u64 edge_cycle)
 {
-    if (!m_bSerialTransferActive || m_iSerialBit < 0 || m_iSerialBit > 7)
+    if (m_iSerialBit < 0 || m_iSerialBit > 7)
         return;
 
     u8 incoming_bit = (m_iSerialIncomingByte >> (7 - m_iSerialBit)) & 0x01;
@@ -1679,15 +1708,25 @@ bool Processor::LoadSerialState(std::istream& stream, bool apply_state)
     if (state_values[0] > 127 || state_values[1] > 8 || state_values[2] > 512 || state_values[8] > 512)
         return false;
 
-    if ((state_values[0] & 1) && (state_values[1] == 0 || state_values[8] == 0 || (state_values[0] & 2)))
+    bool active = (state_values[0] & (1 << 0)) != 0;
+    bool waiting_external = (state_values[0] & (1 << 1)) != 0;
+    bool internal_clock = (state_values[0] & (1 << 2)) != 0;
+
+    if ((active || waiting_external) && state_values[1] == 0)
+        return false;
+
+    if (waiting_external && (active || internal_clock))
+        return false;
+
+    if (active && (state_values[8] == 0 || (m_bSerialSingleBit && !internal_clock)))
         return false;
 
     if (!apply_state)
         return true;
 
-    m_bSerialTransferActive = (state_values[0] & (1 << 0)) != 0;
-    m_bSerialWaitingExternal = (state_values[0] & (1 << 1)) != 0;
-    m_bSerialInternalClock = (state_values[0] & (1 << 2)) != 0;
+    m_bSerialTransferActive = active;
+    m_bSerialWaitingExternal = waiting_external;
+    m_bSerialInternalClock = internal_clock;
     m_bSerialControlWritePending = (state_values[0] & (1 << 3)) != 0;
     m_bSerialDataWritePending = (state_values[0] & (1 << 4)) != 0;
     m_bSerialRestorePending = (state_values[0] & (1 << 5)) != 0;

@@ -617,10 +617,16 @@ static void sdl_events(void)
         {
             sdl_events_app(&event);
 
-            if (!file_dialog_active && !is_captured_mouse_event(&event))
+            bool captured = events_is_keyboard_captured();
+            bool keyboard_available = !file_dialog_active && !ImGui::GetIO().WantCaptureKeyboard &&
+                !(captured && gui_in_use);
+            bool captured_event = captured && keyboard_available && (event.type == SDL_EVENT_KEY_DOWN ||
+                event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_TEXT_EDITING);
+
+            if (!file_dialog_active && !captured_event && !is_captured_mouse_event(&event))
                 ImGui_ImplSDL3_ProcessEvent(&event);
 
-            if ((event.type == SDL_EVENT_KEY_UP) || (!file_dialog_active && !ImGui::GetIO().WantCaptureKeyboard))
+            if (event.type == SDL_EVENT_KEY_UP || (event.type == SDL_EVENT_KEY_DOWN && keyboard_available))
                 events_shortcuts(&event);
 
             if (!file_dialog_active)
@@ -668,6 +674,7 @@ static void sdl_events_app(const SDL_Event* event)
         case SDL_EVENT_WINDOW_FOCUS_LOST:
         {
             events_release_rewind();
+            events_set_keyboard_capture(false);
             display_disable_vsync();
             if (config_emulator.pause_when_inactive && !emu_link_cable_is_active() && !emu_mcp_is_running())
             {

@@ -146,6 +146,9 @@ void gui_popup_modal_hotkey()
 
         SDL_Keymod mods = (SDL_Keymod)(SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI));
         SDL_Scancode scancode = keyboard_get_first_pressed_scancode();
+        if (ImGui::IsKeyPressed(ImGuiKey_CapsLock, false))
+            scancode = SDL_SCANCODE_CAPSLOCK;
+
         if (scancode != SDL_SCANCODE_UNKNOWN)
         {
             gui_configured_hotkey->key = scancode;
