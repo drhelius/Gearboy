@@ -32,6 +32,7 @@
 #include "application.h"
 #include "display.h"
 #include "gamepad.h"
+#include "events.h"
 #include "sound_queue.h"
 #include "emu.h"
 #include "rewind.h"
@@ -788,6 +789,7 @@ static void menu_emulator(void)
             hotkey_configuration_item("Fullscreen:", &config_hotkeys[config_HotkeyIndex_Fullscreen]);
             hotkey_configuration_item("Show Main Menu:", &config_hotkeys[config_HotkeyIndex_ShowMainMenu]);
             hotkey_configuration_item("Capture Mouse:", &config_hotkeys[config_HotkeyIndex_CaptureMouse]);
+            hotkey_configuration_item("Capture Keyboard:", &config_hotkeys[config_HotkeyIndex_CaptureKeyboard]);
             hotkey_configuration_item("Scan Barcode:", &config_hotkeys[config_HotkeyIndex_ScanBarcode]);
 
             gui_popup_modal_hotkey();
@@ -1164,6 +1166,8 @@ static void menu_input(void)
                 gamepad_configuration_item("Mute All Audio:", &config_input_gamepad_shortcuts.gamepad_shortcuts[config_HotkeyIndex_Mute], 0);
                 gamepad_configuration_item("Fullscreen:", &config_input_gamepad_shortcuts.gamepad_shortcuts[config_HotkeyIndex_Fullscreen], 0);
                 gamepad_configuration_item("Capture Mouse:", &config_input_gamepad_shortcuts.gamepad_shortcuts[config_HotkeyIndex_CaptureMouse], 0);
+                gamepad_configuration_item("Capture Keyboard:",
+                    &config_input_gamepad_shortcuts.gamepad_shortcuts[config_HotkeyIndex_CaptureKeyboard], 0);
                 gamepad_configuration_item("Show Main Menu:", &config_input_gamepad_shortcuts.gamepad_shortcuts[config_HotkeyIndex_ShowMainMenu], 0);
                 gamepad_configuration_item("Scan Barcode:", &config_input_gamepad_shortcuts.gamepad_shortcuts[config_HotkeyIndex_ScanBarcode], 0);
 
@@ -1238,6 +1242,15 @@ static void menu_input(void)
                 emu_set_ps2_keyboard_mode(mode);
 
             ImGui::PopItemWidth();
+            ImGui::Separator();
+
+            if (ImGui::MenuItem("Capture Keyboard", config_hotkeys[config_HotkeyIndex_CaptureKeyboard].str,
+                events_is_keyboard_captured(), emu_ps2_keyboard_is_enabled()))
+                gui_shortcut(gui_ShortcutCaptureKeyboard);
+
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Send keystrokes to the PS/2 keyboard. Gamepad controls stay active.");
+
             ImGui::EndMenu();
         }
 

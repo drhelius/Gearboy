@@ -22,6 +22,7 @@
 #include "config.h"
 #include "gui.h"
 #include "gui_actions.h"
+#include "gui_notifications.h"
 #include "emu.h"
 #include "application.h"
 #include "gamepad.h"
@@ -31,6 +32,8 @@
 #include "events.h"
 
 static unsigned rewind_held = 0;
+static bool keyboard_captured = false;
+static bool captured_keys[SDL_SCANCODE_COUNT] = {};
 static bool ps2_pressed[SDL_SCANCODE_COUNT] = {};
 static unsigned ps2_reserved = 0;
 static bool input_updated = false;
@@ -156,9 +159,9 @@ static u16 ps2_map_key(SDL_Scancode scancode)
     }
 }
 
-static bool events_ps2_keyboard_active(void)
+bool events_is_keyboard_captured(void)
 {
-    return emu_ps2_keyboard_is_enabled() && (SDL_GetModState() & SDL_KMOD_CAPS);
+    return keyboard_captured;
 }
 
 static void ps2_key_event(SDL_Scancode scancode, bool down)
@@ -182,12 +185,31 @@ static void ps2_key_event(SDL_Scancode scancode, bool down)
     ps2_pressed[scancode] = down;
 }
 
-void events_release_ps2_keys(void)
+void events_set_keyboard_capture(bool capture)
 {
-    for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
+    if (capture == keyboard_captured || (capture && !emu_ps2_keyboard_is_enabled()))
+        return;
+
+    keyboard_captured = capture;
+    if (capture)
     {
-        if (ps2_pressed[i])
-            ps2_key_event((SDL_Scancode)i, false);
+        events_set_shortcut(-1, config_HotkeyIndex_Rewind, false);
+
+        const char* hotkey = config_hotkeys[config_HotkeyIndex_CaptureKeyboard].str;
+        char detail[96];
+        snprintf(detail, sizeof(detail), "%s to release", hotkey);
+        gui_notify(gui_NotificationInfo, ICON_MD_KEYBOARD, "Keyboard captured", hotkey[0] ? detail : NULL, "keyboard");
+    }
+    else
+    {
+        for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
+        {
+            if (ps2_pressed[i])
+                ps2_key_event((SDL_Scancode)i, false);
+        }
+
+        gui_notify(gui_NotificationInfo, ICON_MD_KEYBOARD, "Keyboard released", NULL, "keyboard",
+            gui_NotificationDurationShort);
     }
 }
 
@@ -195,33 +217,7 @@ void events_reset_ps2_keys(void)
 {
     memset(ps2_pressed, 0, sizeof(ps2_pressed));
     ps2_reserved = 0;
-}
-
-static bool events_queue_ps2_key(const SDL_Event* event)
-{
-    if (event->type != SDL_EVENT_KEY_DOWN && event->type != SDL_EVENT_KEY_UP)
-        return false;
-
-    if (event->key.scancode == SDL_SCANCODE_CAPSLOCK)
-    {
-        if (!(event->key.mod & SDL_KMOD_CAPS))
-            events_release_ps2_keys();
-        return false;
-    }
-
-    if (event->type == SDL_EVENT_KEY_UP)
-    {
-        ps2_key_event(event->key.scancode, false);
-        return false;
-    }
-
-    if (!events_ps2_keyboard_active())
-        return false;
-
-    if (!event->key.repeat)
-        ps2_key_event(event->key.scancode, true);
-
-    return true;
+    events_set_keyboard_capture(false);
 }
 
 void events_set_shortcut(int controller, int hotkey, bool pressed)
@@ -263,18 +259,37 @@ void events_release_rewind(void)
 
 void events_shortcuts(const SDL_Event* event)
 {
-    if (events_queue_ps2_key(event))
+    if (event->type != SDL_EVENT_KEY_DOWN && event->type != SDL_EVENT_KEY_UP)
+        return;
+
+    SDL_Scancode scancode = event->key.scancode;
+    if (scancode <= SDL_SCANCODE_UNKNOWN || scancode >= SDL_SCANCODE_COUNT)
         return;
 
     if (event->type == SDL_EVENT_KEY_UP)
     {
+        captured_keys[scancode] = false;
+        ps2_key_event(scancode, false);
+
         if (events_match_hotkey_scancode(event, config_hotkeys[config_HotkeyIndex_Rewind]))
             events_set_shortcut(-1, config_HotkeyIndex_Rewind, false);
+
         return;
     }
 
-    if (event->type != SDL_EVENT_KEY_DOWN)
+    if (event->key.repeat && captured_keys[scancode])
         return;
+
+    captured_keys[scancode] = keyboard_captured;
+    if (keyboard_captured)
+    {
+        if (events_check_hotkey(event, config_hotkeys[config_HotkeyIndex_CaptureKeyboard], false))
+            gui_shortcut(gui_ShortcutCaptureKeyboard);
+        else if (!event->key.repeat)
+            ps2_key_event(scancode, true);
+
+        return;
+    }
 
     if (events_check_hotkey(event, config_hotkeys[config_HotkeyIndex_Rewind], false))
     {
@@ -294,6 +309,14 @@ void events_shortcuts(const SDL_Event* event)
     {
         if (events_check_hotkey(event, config_hotkeys[gui_hotkey_map[i].config_index], gui_hotkey_map[i].allow_repeat))
         {
+            if (gui_hotkey_map[i].shortcut == gui_ShortcutCaptureKeyboard)
+            {
+                if (!emu_ps2_keyboard_is_enabled())
+                    continue;
+
+                captured_keys[scancode] = true;
+            }
+
             gui_shortcut(gui_hotkey_map[i].shortcut);
             return;
         }
@@ -475,35 +498,40 @@ bool events_input_updated(void)
     return input_updated;
 }
 
+static bool input_key_pressed(const bool* state, SDL_Scancode key)
+{
+    return key > SDL_SCANCODE_UNKNOWN && key < SDL_SCANCODE_COUNT && state[key] && !captured_keys[key];
+}
+
 static Uint16 input_build_state(int controller)
 {
     if (controller < 0 || controller >= GEARBOY_MAX_GAMEPADS)
         return 0;
 
     SDL_Keymod mods = SDL_GetModState();
-    if (mods & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI))
+    if (!keyboard_captured && (mods & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI)))
         return 0;
 
-    const bool* keyboard_state = SDL_GetKeyboardState(NULL);
     Uint16 ret = 0;
 
-    if (controller == 0 && !events_ps2_keyboard_active())
+    if (controller == 0 && !keyboard_captured)
     {
-        if (keyboard_state[config_input.key_left])
+        const bool* keyboard_state = SDL_GetKeyboardState(NULL);
+        if (input_key_pressed(keyboard_state, config_input.key_left))
             ret |= Left_Key;
-        if (keyboard_state[config_input.key_right])
+        if (input_key_pressed(keyboard_state, config_input.key_right))
             ret |= Right_Key;
-        if (keyboard_state[config_input.key_up])
+        if (input_key_pressed(keyboard_state, config_input.key_up))
             ret |= Up_Key;
-        if (keyboard_state[config_input.key_down])
+        if (input_key_pressed(keyboard_state, config_input.key_down))
             ret |= Down_Key;
-        if (keyboard_state[config_input.key_a])
+        if (input_key_pressed(keyboard_state, config_input.key_a))
             ret |= A_Key;
-        if (keyboard_state[config_input.key_b])
+        if (input_key_pressed(keyboard_state, config_input.key_b))
             ret |= B_Key;
-        if (keyboard_state[config_input.key_start])
+        if (input_key_pressed(keyboard_state, config_input.key_start))
             ret |= Start_Key;
-        if (config_input.key_select != SDL_SCANCODE_UNKNOWN && keyboard_state[config_input.key_select])
+        if (input_key_pressed(keyboard_state, config_input.key_select))
             ret |= Select_Key;
     }
 

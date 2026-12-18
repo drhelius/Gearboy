@@ -241,6 +241,7 @@ enum config_HotkeyIndex
     config_HotkeyIndex_Mute,
     config_HotkeyIndex_ScanBarcode,
     config_HotkeyIndex_VideoRecording,
+    config_HotkeyIndex_CaptureKeyboard,
     config_HotkeyIndex_COUNT
 };
 
