@@ -84,7 +84,7 @@ struct Video_Recorder_Segment
 struct Video_Recorder_Slot
 {
     Video_Recorder_Slot_State state;
-    bool has_video;
+    u32 video_frames;
     u32* pixels;
     std::vector<u8> data;
     std::vector<s16> audio;
@@ -102,6 +102,8 @@ static int height = 0;
 static Video_Recorder_Quality quality = Video_Recorder_Quality_High;
 static u32 rate = 0;
 static u32 sample_rate = 0;
+static u64 frame_period = 0;
+static u64 frame_accumulator = 0;
 static u64 position = 0;
 static u64 riff_start = 0;
 static u64 movi_size_position = 0;
@@ -192,6 +194,8 @@ bool video_recorder_start(const char* path, int video_width, int video_height, d
     quality = video_quality;
     rate = (u32)((fps * VIDEO_RECORDER_RATE_SCALE) + 0.5);
     sample_rate = (u32)audio_sample_rate;
+    frame_period = (u64)sample_rate * VIDEO_RECORDER_CHANNELS * VIDEO_RECORDER_RATE_SCALE;
+    frame_accumulator = frame_period / 2;
     position = 0;
     riff_start = 0;
     first_riff_size = 0;
@@ -216,7 +220,7 @@ bool video_recorder_start(const char* path, int video_width, int video_height, d
     for (int i = 0; i < slot_count; i++)
     {
         slots[i].state = Video_Recorder_Slot_Free;
-        slots[i].has_video = false;
+        slots[i].video_frames = 0;
         slots[i].pixels = new u32[(size_t)video_width * video_height];
     }
 
@@ -249,7 +253,7 @@ void video_recorder_stop(void)
     if (!pending_audio.empty())
     {
         Video_Recorder_Slot* slot = acquire_slot();
-        slot->has_video = false;
+        slot->video_frames = 0;
         slot->audio.swap(pending_audio);
         pending_audio.clear();
         submit_slot(slot);
@@ -292,6 +296,7 @@ void video_recorder_add_audio(const s16* samples, int count)
         return;
 
     pending_audio.insert(pending_audio.end(), samples, samples + count);
+    frame_accumulator += (u64)count * rate;
 }
 
 void video_recorder_add_video(const u8* frame_buffer, int frame_width, int frame_height, int bytes_per_pixel)
@@ -299,13 +304,19 @@ void video_recorder_add_video(const u8* frame_buffer, int frame_width, int frame
     if (!recording || (frame_width <= 0) || (frame_height <= 0) || !check_status())
         return;
 
+    if (frame_accumulator < frame_period)
+        return;
+
+    u32 frames = (u32)(frame_accumulator / frame_period);
+    frame_accumulator %= frame_period;
+
     Video_Recorder_Slot* slot = acquire_slot();
     scale_frame(slot->pixels, frame_buffer, frame_width, frame_height, bytes_per_pixel);
-    slot->has_video = true;
+    slot->video_frames = frames;
     slot->audio.swap(pending_audio);
     pending_audio.clear();
     submit_slot(slot);
-    submitted_frames++;
+    submitted_frames += frames;
 }
 
 static void write_data(const void* data, u32 size)
@@ -810,7 +821,7 @@ static void release_buffers(void)
 
 static void encode_slot(Video_Recorder_Slot* slot)
 {
-    if (!slot->has_video)
+    if (slot->video_frames == 0)
         return;
 
     if (quality == Video_Recorder_Quality_Lossless)
@@ -827,7 +838,7 @@ static void encode_slot(Video_Recorder_Slot* slot)
 
     slot->data.clear();
     if (!stbi_write_jpg_to_func(jpeg_write, &slot->data, width, height, 4, slot->pixels, k_jpeg_quality[quality]))
-        slot->has_video = false;
+        slot->video_frames = 0;
 }
 
 static Video_Recorder_Status write_slot(Video_Recorder_Slot* slot)
@@ -842,8 +853,11 @@ static Video_Recorder_Status write_slot(Video_Recorder_Slot* slot)
         audio_bytes += size;
     }
 
-    if (slot->has_video)
+    for (u32 i = 0; i < slot->video_frames; i++)
     {
+        if ((i > 0) && !check_segment())
+            return Video_Recorder_Status_SizeLimit;
+
         u32 size = (u32)slot->data.size();
         write_chunk(Video_Recorder_Stream_Video, slot->data.data(), size);
         video_bytes += size;
@@ -948,7 +962,7 @@ static void encode_lossless_compressed(Video_Recorder_Slot* slot)
 
     if (!png)
     {
-        slot->has_video = false;
+        slot->video_frames = 0;
         return;
     }
 
