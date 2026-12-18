@@ -78,6 +78,9 @@ void gui_action_load_defaults(void)
 
 void gui_action_reset(void)
 {
+    if (gui_is_rom_loading() || emu_is_rom_loading())
+        return;
+
     if (!emu_is_empty())
         gui_notify(gui_NotificationInfo, ICON_MD_REFRESH, "Reset");
 

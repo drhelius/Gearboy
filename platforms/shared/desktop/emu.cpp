@@ -264,6 +264,7 @@ bool emu_finish_rom_loading(void)
     }
 
     loading_state.store(Loading_State_None);
+    emu_link_cable_pump();
 
     if (!loading_result)
         return false;
@@ -540,6 +541,9 @@ void emu_save_persistent_data(void)
 
 void emu_reset(bool force_dmg, Cartridge::CartridgeTypes mbc, bool force_gba, bool save_persistent_data)
 {
+    if (loading_state.load() != Loading_State_None)
+        return;
+
     gui_debug_trace_logger_reset("reset");
     events_reset_ps2_keys();
     set_debug_start_state();
@@ -1539,6 +1543,9 @@ bool emu_link_cable_connect(int session)
 
 void emu_link_cable_stop(void)
 {
+    if (loading_state.load() != Loading_State_None)
+        return;
+
     if (link_cable_manager)
         link_cable_manager->Stop();
 
@@ -1556,7 +1563,7 @@ void emu_link_cable_pump(void)
 
     bool cable_connected = link_cable_manager->IsCableConnected();
 
-    if (cable_connected != link_cable_applied)
+    if (cable_connected != link_cable_applied && loading_state.load() == Loading_State_None)
     {
         events_reset_ps2_keys();
         gearboy->SetLinkCableConnected(cable_connected);
