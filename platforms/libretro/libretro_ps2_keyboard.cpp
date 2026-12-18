@@ -151,7 +151,7 @@ bool libretro_ps2_keyboard_load_state(const void* data, size_t size)
     return true;
 }
 
-static uint8_t map_key(unsigned scancode)
+static u16 map_key(unsigned scancode)
 {
     switch (scancode)
     {
@@ -224,6 +224,8 @@ static uint8_t map_key(unsigned scancode)
         case RETROK_F10: return PS2_SCANCODE_F10;
         case RETROK_F11: return PS2_SCANCODE_F11;
         case RETROK_F12: return PS2_SCANCODE_F12;
+        case RETROK_PRINT: return PS2_SCANCODE_PRINTSCREEN;
+        case RETROK_PAUSE: return PS2_SCANCODE_PAUSE;
         case RETROK_CAPSLOCK: return PS2_SCANCODE_CAPSLOCK;
         case RETROK_SCROLLOCK: return PS2_SCANCODE_SCROLLLOCK;
         case RETROK_NUMLOCK: return PS2_SCANCODE_NUMLOCK;
@@ -264,33 +266,22 @@ static uint8_t map_key(unsigned scancode)
     }
 }
 
-static bool is_extended(unsigned scancode)
+static unsigned sequence_size(const u8* codes, unsigned count)
 {
-    switch (scancode)
-    {
-        case RETROK_UP:
-        case RETROK_DOWN:
-        case RETROK_LEFT:
-        case RETROK_RIGHT:
-        case RETROK_KP_DIVIDE:
-        case RETROK_KP_ENTER:
-        case RETROK_INSERT:
-        case RETROK_DELETE:
-        case RETROK_HOME:
-        case RETROK_END:
-        case RETROK_PAGEUP:
-        case RETROK_PAGEDOWN:
-        case RETROK_RCTRL:
-        case RETROK_RALT:
-        case RETROK_LMETA:
-        case RETROK_LSUPER:
-        case RETROK_RMETA:
-        case RETROK_RSUPER:
-        case RETROK_MENU:
-            return true;
-        default:
-            return false;
-    }
+    if (codes[0] == 0xE1)
+        return sizeof(k_ps2_pause);
+    if (codes[0] == 0xF0)
+        return 2;
+    if (codes[0] != 0xE0)
+        return 1;
+    if (count < 2)
+        return 2;
+    if (codes[1] == 0x12)
+        return sizeof(k_ps2_print_down);
+    if (codes[1] != 0xF0)
+        return 2;
+
+    return count >= 3 && codes[2] == 0x7C ? sizeof(k_ps2_print_up) : 3;
 }
 
 void LibretroPS2Keyboard::Reset()
@@ -298,23 +289,20 @@ void LibretroPS2Keyboard::Reset()
     memset(pressed, 0, sizeof(pressed));
     memset(bytes, 0, sizeof(bytes));
     count = 0;
-}
-
-bool LibretroPS2Keyboard::Queue(const u8* sequence, unsigned size)
-{
-    if (size > k_queue_size - count)
-        return false;
-
-    memcpy(bytes + count, sequence, size);
-    count += size;
-    return true;
+    reserved = 0;
 }
 
 void LibretroPS2Keyboard::UpdateInput(GearboyCore* core)
 {
     unsigned sent = 0;
-    while (sent < count && core->QueuePS2KeyboardScanCode(bytes[sent]))
-        sent++;
+    while (sent < count)
+    {
+        unsigned size = sequence_size(bytes + sent, count - sent);
+        if (size > count - sent || !core->QueuePS2KeyboardScanCodes(bytes + sent, size))
+            break;
+
+        sent += size;
+    }
 
     if (sent)
     {
@@ -343,50 +331,49 @@ bool LibretroPS2Keyboard::LoadState(const u8* state)
         return false;
 
     count = state[0];
-    for (int i = 0; i < RETROK_LAST; i++)
-        pressed[i] = (state[1 + i / 8] & (1 << (i % 8))) != 0;
-
     memcpy(bytes, state + 1 + k_key_bytes, count);
-    return true;
+
+    unsigned offset = 0;
+    while (offset < count)
+        offset += sequence_size(bytes + offset, count - offset);
+
+    if (offset != count)
+        return false;
+
+    reserved = 0;
+    for (int i = 0; i < RETROK_LAST; i++)
+    {
+        pressed[i] = (state[1 + i / 8] & (1 << (i % 8))) != 0;
+        if (pressed[i])
+        {
+            u16 key = map_key(i);
+            if (!key)
+                return false;
+            reserved += ps2_release_size(key);
+        }
+    }
+
+    return count + reserved <= k_queue_size;
 }
 
 void LibretroPS2Keyboard::KeyEvent(bool down, unsigned keycode)
 {
-    if (keycode == RETROK_UNKNOWN || keycode >= RETROK_LAST || pressed[keycode] == down)
+    if (keycode >= RETROK_LAST || pressed[keycode] == down)
         return;
 
-    // Print Screen and Pause have special Set 2 sequences.
-    if (keycode == RETROK_PRINT || keycode == RETROK_PAUSE)
-    {
-        static const uint8_t print_down[] = { PS2_SCANCODE_EXTENDED, PS2_SCANCODE_LSHIFT, PS2_SCANCODE_EXTENDED, PS2_SCANCODE_PRINTSCREEN };
-        static const uint8_t print_up[] = { PS2_SCANCODE_EXTENDED, PS2_SCANCODE_BREAK, PS2_SCANCODE_PRINTSCREEN, PS2_SCANCODE_EXTENDED, PS2_SCANCODE_BREAK, PS2_SCANCODE_LSHIFT };
-        static const uint8_t pause[] = { PS2_SCANCODE_PAUSE_PREFIX, PS2_SCANCODE_LCTRL, PS2_SCANCODE_NUMLOCK, PS2_SCANCODE_PAUSE_PREFIX, PS2_SCANCODE_BREAK, PS2_SCANCODE_LCTRL, PS2_SCANCODE_BREAK, PS2_SCANCODE_NUMLOCK };
-        if (keycode == RETROK_PRINT)
-        {
-            const uint8_t* sequence = down ? print_down : print_up;
-            const unsigned size = down ? sizeof(print_down) : sizeof(print_up);
-            if (!Queue(sequence, size))
-                return;
-        }
-        else if (down && !Queue(pause, sizeof(pause)))
-            return;
-
-        pressed[keycode] = down;
-        return;
-    }
-
-    const uint8_t code = map_key(keycode);
-    if (!code)
+    u16 key = map_key(keycode);
+    if (!key)
         return;
 
-    u8 sequence[3];
-    unsigned size = 0;
-    if (is_extended(keycode))
-        sequence[size++] = PS2_SCANCODE_EXTENDED;
-    if (!down)
-        sequence[size++] = PS2_SCANCODE_BREAK;
-    sequence[size++] = code;
+    u8 sequence[k_ps2_max_sequence];
+    unsigned size = ps2_key_sequence(key, down, sequence);
+    unsigned release_size = ps2_release_size(key);
+    unsigned reserve = down ? reserved + release_size : reserved - release_size;
+    if (count + size + reserve > k_queue_size)
+        return;
 
-    if (Queue(sequence, size))
-        pressed[keycode] = down;
+    memcpy(bytes + count, sequence, size);
+    count += size;
+    reserved = reserve;
+    pressed[keycode] = down;
 }

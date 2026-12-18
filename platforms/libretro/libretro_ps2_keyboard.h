@@ -52,11 +52,10 @@ public:
     bool LoadState(const u8* state);
 
 private:
-    bool Queue(const u8* sequence, unsigned size);
-
     bool pressed[RETROK_LAST];
     u8 bytes[k_queue_size];
     unsigned count;
+    unsigned reserved;
 };
 
 #endif /* LIBRETRO_PS2_KEYBOARD_H */

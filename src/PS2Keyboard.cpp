@@ -37,14 +37,18 @@ void PS2Keyboard::Reset()
     memset(m_queue, 0, sizeof(m_queue));
 }
 
-bool PS2Keyboard::QueueScanCode(u8 scan_code)
+bool PS2Keyboard::QueueScanCodes(const u8* codes, unsigned count, unsigned reserve)
 {
-    u8 next_tail = (m_queue_tail + 1) % k_queue_size;
-    if (next_tail == m_queue_head)
+    unsigned available = (m_queue_head + k_queue_size - m_queue_tail - 1) % k_queue_size;
+    if (!codes || !count || count > available || reserve > available - count)
         return false;
 
-    m_queue[m_queue_tail] = scan_code;
-    m_queue_tail = next_tail;
+    for (unsigned i = 0; i < count; i++)
+    {
+        m_queue[m_queue_tail] = codes[i];
+        m_queue_tail = (m_queue_tail + 1) % k_queue_size;
+    }
+
     return true;
 }
 

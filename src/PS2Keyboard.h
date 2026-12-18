@@ -41,7 +41,7 @@ public:
 
     PS2Keyboard();
     void Reset();
-    bool QueueScanCode(u8 scan_code);
+    bool QueueScanCodes(const u8* codes, unsigned count, unsigned reserve);
     void SaveState(std::ostream& stream) const;
     bool LoadState(std::istream& stream, u64 cycle);
     static void StateCallback(u64 cycle, u8 sb, u8 sc, GB_SerialEvent event, void* user_data);

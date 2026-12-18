@@ -21,8 +21,9 @@
 #ifndef PS2_KEYBOARD_SCANCODES_H
 #define PS2_KEYBOARD_SCANCODES_H
 
-// PS/2 scan code set 2. Extended keys use the EXTENDED prefix before their code;
-// releases add BREAK after any EXTENDED prefix. Pause uses its own sequence.
+#include "../../src/definitions.h"
+#include <cstring>
+
 enum PS2_ScanCode
 {
     PS2_SCANCODE_UNKNOWN = 0x00,
@@ -97,10 +98,10 @@ enum PS2_ScanCode
     PS2_SCANCODE_CAPSLOCK = 0x58,
     PS2_SCANCODE_SCROLLLOCK = 0x7E,
     PS2_SCANCODE_NUMLOCK = 0x77,
-    PS2_SCANCODE_UP = 0x75,
-    PS2_SCANCODE_DOWN = 0x72,
-    PS2_SCANCODE_LEFT = 0x6B,
-    PS2_SCANCODE_RIGHT = 0x74,
+    PS2_SCANCODE_UP = 0xE075,
+    PS2_SCANCODE_DOWN = 0xE072,
+    PS2_SCANCODE_LEFT = 0xE06B,
+    PS2_SCANCODE_RIGHT = 0xE074,
     PS2_SCANCODE_KP_0 = 0x70,
     PS2_SCANCODE_KP_1 = 0x69,
     PS2_SCANCODE_KP_2 = 0x72,
@@ -112,28 +113,70 @@ enum PS2_ScanCode
     PS2_SCANCODE_KP_8 = 0x75,
     PS2_SCANCODE_KP_9 = 0x7D,
     PS2_SCANCODE_KP_PERIOD = 0x71,
-    PS2_SCANCODE_KP_DIVIDE = 0x4A,
+    PS2_SCANCODE_KP_DIVIDE = 0xE04A,
     PS2_SCANCODE_KP_MULTIPLY = 0x7C,
     PS2_SCANCODE_KP_MINUS = 0x7B,
     PS2_SCANCODE_KP_PLUS = 0x79,
-    PS2_SCANCODE_KP_ENTER = 0x5A,
-    PS2_SCANCODE_INSERT = 0x70,
-    PS2_SCANCODE_DELETE = 0x71,
-    PS2_SCANCODE_HOME = 0x6C,
-    PS2_SCANCODE_END = 0x69,
-    PS2_SCANCODE_PAGEUP = 0x7D,
-    PS2_SCANCODE_PAGEDOWN = 0x7A,
-    PS2_SCANCODE_RCTRL = 0x14,
-    PS2_SCANCODE_RALT = 0x11,
-    PS2_SCANCODE_LGUI = 0x1F,
-    PS2_SCANCODE_RGUI = 0x27,
-    PS2_SCANCODE_APPLICATION = 0x2F,
+    PS2_SCANCODE_KP_ENTER = 0xE05A,
+    PS2_SCANCODE_INSERT = 0xE070,
+    PS2_SCANCODE_DELETE = 0xE071,
+    PS2_SCANCODE_HOME = 0xE06C,
+    PS2_SCANCODE_END = 0xE069,
+    PS2_SCANCODE_PAGEUP = 0xE07D,
+    PS2_SCANCODE_PAGEDOWN = 0xE07A,
+    PS2_SCANCODE_RCTRL = 0xE014,
+    PS2_SCANCODE_RALT = 0xE011,
+    PS2_SCANCODE_LGUI = 0xE01F,
+    PS2_SCANCODE_RGUI = 0xE027,
+    PS2_SCANCODE_APPLICATION = 0xE02F,
     PS2_SCANCODE_NONUSBACKSLASH = 0x61,
-    PS2_SCANCODE_PRINTSCREEN = 0x7C,
-
-    PS2_SCANCODE_EXTENDED = 0xE0,
-    PS2_SCANCODE_PAUSE_PREFIX = 0xE1,
-    PS2_SCANCODE_BREAK = 0xF0
+    PS2_SCANCODE_PRINTSCREEN = 0xE07C,
+    PS2_SCANCODE_PAUSE = 0xE114
 };
+
+static const u8 k_ps2_pause[] = { 0xE1, 0x14, 0x77, 0xE1, 0xF0, 0x14, 0xF0, 0x77 };
+static const u8 k_ps2_print_down[] = { 0xE0, 0x12, 0xE0, 0x7C };
+static const u8 k_ps2_print_up[] = { 0xE0, 0xF0, 0x7C, 0xE0, 0xF0, 0x12 };
+static const unsigned k_ps2_max_sequence = sizeof(k_ps2_pause);
+
+static inline unsigned ps2_release_size(u16 key)
+{
+    if (key == PS2_SCANCODE_PAUSE)
+        return 0;
+    if (key == PS2_SCANCODE_PRINTSCREEN)
+        return sizeof(k_ps2_print_up);
+
+    return key > 0xFF ? 3 : 2;
+}
+
+static inline unsigned ps2_key_sequence(u16 key, bool down, u8* sequence)
+{
+    if (key == PS2_SCANCODE_UNKNOWN)
+        return 0;
+
+    if (key == PS2_SCANCODE_PAUSE)
+    {
+        if (!down)
+            return 0;
+
+        memcpy(sequence, k_ps2_pause, sizeof(k_ps2_pause));
+        return sizeof(k_ps2_pause);
+    }
+
+    if (key == PS2_SCANCODE_PRINTSCREEN)
+    {
+        unsigned size = down ? sizeof(k_ps2_print_down) : sizeof(k_ps2_print_up);
+        memcpy(sequence, down ? k_ps2_print_down : k_ps2_print_up, size);
+        return size;
+    }
+
+    unsigned size = 0;
+    if (key > 0xFF)
+        sequence[size++] = 0xE0;
+    if (!down)
+        sequence[size++] = 0xF0;
+    sequence[size++] = (u8)key;
+    return size;
+}
 
 #endif /* PS2_KEYBOARD_SCANCODES_H */

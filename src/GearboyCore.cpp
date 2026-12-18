@@ -491,12 +491,12 @@ bool GearboyCore::IsPS2KeyboardEnabled() const
     return m_pPS2Keyboard != NULL;
 }
 
-bool GearboyCore::QueuePS2KeyboardScanCode(u8 scan_code)
+bool GearboyCore::QueuePS2KeyboardScanCodes(const u8* codes, unsigned count, unsigned reserve)
 {
     if (!m_pPS2Keyboard || !m_pCartridge->IsLoadedROM())
         return false;
 
-    return m_pPS2Keyboard->QueueScanCode(scan_code);
+    return m_pPS2Keyboard->QueueScanCodes(codes, count, reserve);
 }
 
 void GearboyCore::ApplySerialDevice(bool link_connected)

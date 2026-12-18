@@ -655,6 +655,7 @@ static void sdl_events_app(const SDL_Event* event)
         case SDL_EVENT_WINDOW_FOCUS_LOST:
         {
             events_release_rewind();
+            events_release_ps2_keys();
             display_disable_vsync();
             if (config_emulator.pause_when_inactive && !emu_link_cable_is_active() && !emu_mcp_is_running())
             {

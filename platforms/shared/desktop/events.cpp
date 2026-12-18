@@ -31,6 +31,8 @@
 #include "events.h"
 
 static unsigned rewind_held = 0;
+static bool ps2_pressed[SDL_SCANCODE_COUNT] = {};
+static unsigned ps2_reserved = 0;
 static bool input_updated = false;
 static Uint16 input_last_state[GEARBOY_MAX_GAMEPADS] = { };
 
@@ -40,7 +42,7 @@ static Uint16 input_build_state(int controller);
 static Uint16 input_filter_opposing_directions(int controller, Uint16 state);
 static void input_apply_state(int controller, Uint16 before, Uint16 now);
 
-static u8 gearboy_ps2_map_sdl_scancode(int scancode)
+static u16 ps2_map_key(SDL_Scancode scancode)
 {
     switch (scancode)
     {
@@ -88,6 +90,8 @@ static u8 gearboy_ps2_map_sdl_scancode(int scancode)
         case SDL_SCANCODE_TAB: return PS2_SCANCODE_TAB;
         case SDL_SCANCODE_LEFTBRACKET: return PS2_SCANCODE_LEFTBRACKET;
         case SDL_SCANCODE_RIGHTBRACKET: return PS2_SCANCODE_RIGHTBRACKET;
+        case SDL_SCANCODE_NONUSBACKSLASH: return PS2_SCANCODE_NONUSBACKSLASH;
+        case SDL_SCANCODE_NONUSHASH:
         case SDL_SCANCODE_BACKSLASH: return PS2_SCANCODE_BACKSLASH;
         case SDL_SCANCODE_SEMICOLON: return PS2_SCANCODE_SEMICOLON;
         case SDL_SCANCODE_APOSTROPHE: return PS2_SCANCODE_APOSTROPHE;
@@ -112,6 +116,8 @@ static u8 gearboy_ps2_map_sdl_scancode(int scancode)
         case SDL_SCANCODE_F10: return PS2_SCANCODE_F10;
         case SDL_SCANCODE_F11: return PS2_SCANCODE_F11;
         case SDL_SCANCODE_F12: return PS2_SCANCODE_F12;
+        case SDL_SCANCODE_PRINTSCREEN: return PS2_SCANCODE_PRINTSCREEN;
+        case SDL_SCANCODE_PAUSE: return PS2_SCANCODE_PAUSE;
         case SDL_SCANCODE_CAPSLOCK: return PS2_SCANCODE_CAPSLOCK;
         case SDL_SCANCODE_SCROLLLOCK: return PS2_SCANCODE_SCROLLLOCK;
         case SDL_SCANCODE_NUMLOCKCLEAR: return PS2_SCANCODE_NUMLOCK;
@@ -150,66 +156,72 @@ static u8 gearboy_ps2_map_sdl_scancode(int scancode)
     }
 }
 
-static bool gearboy_ps2_is_extended_sdl_scancode(int scancode)
-{
-    switch (scancode)
-    {
-        case SDL_SCANCODE_UP:
-        case SDL_SCANCODE_DOWN:
-        case SDL_SCANCODE_LEFT:
-        case SDL_SCANCODE_RIGHT:
-        case SDL_SCANCODE_KP_DIVIDE:
-        case SDL_SCANCODE_KP_ENTER:
-        case SDL_SCANCODE_INSERT:
-        case SDL_SCANCODE_DELETE:
-        case SDL_SCANCODE_HOME:
-        case SDL_SCANCODE_END:
-        case SDL_SCANCODE_PAGEUP:
-        case SDL_SCANCODE_PAGEDOWN:
-        case SDL_SCANCODE_RCTRL:
-        case SDL_SCANCODE_RALT:
-        case SDL_SCANCODE_LGUI:
-        case SDL_SCANCODE_RGUI:
-        case SDL_SCANCODE_APPLICATION:
-            return true;
-        default:
-            return false;
-    }
-}
-
 static bool events_ps2_keyboard_active(void)
 {
     return emu_ps2_keyboard_is_enabled() && (SDL_GetModState() & SDL_KMOD_CAPS);
+}
+
+static void ps2_key_event(SDL_Scancode scancode, bool down)
+{
+    if (scancode <= SDL_SCANCODE_UNKNOWN || scancode >= SDL_SCANCODE_COUNT || ps2_pressed[scancode] == down)
+        return;
+
+    u16 key = ps2_map_key(scancode);
+    if (!key)
+        return;
+
+    u8 sequence[k_ps2_max_sequence];
+    unsigned size = ps2_key_sequence(key, down, sequence);
+    unsigned release_size = ps2_release_size(key);
+    unsigned reserved = down ? ps2_reserved + release_size : ps2_reserved - release_size;
+
+    if (size && !emu_queue_ps2_scan_codes(sequence, size, reserved))
+        return;
+
+    ps2_reserved = reserved;
+    ps2_pressed[scancode] = down;
+}
+
+void events_release_ps2_keys(void)
+{
+    for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
+    {
+        if (ps2_pressed[i])
+            ps2_key_event((SDL_Scancode)i, false);
+    }
+}
+
+void events_reset_ps2_keys(void)
+{
+    memset(ps2_pressed, 0, sizeof(ps2_pressed));
+    ps2_reserved = 0;
 }
 
 static bool events_queue_ps2_key(const SDL_Event* event)
 {
     if (event->type != SDL_EVENT_KEY_DOWN && event->type != SDL_EVENT_KEY_UP)
         return false;
-        
-    if (event->key.repeat != 0)
-        return false;
-        
+
     if (event->key.scancode == SDL_SCANCODE_CAPSLOCK)
+    {
+        if (!(event->key.mod & SDL_KMOD_CAPS))
+            events_release_ps2_keys();
         return false;
+    }
+
+    if (event->type == SDL_EVENT_KEY_UP)
+    {
+        ps2_key_event(event->key.scancode, false);
+        return false;
+    }
 
     if (!events_ps2_keyboard_active())
         return false;
-        
-    const bool release = event->type == SDL_EVENT_KEY_UP;
-    const u8 scancode = gearboy_ps2_map_sdl_scancode((int)event->key.scancode);
-    if (scancode == 0)
-        return false;
 
-    const bool extended = gearboy_ps2_is_extended_sdl_scancode((int)event->key.scancode);
+    if (!event->key.repeat)
+        ps2_key_event(event->key.scancode, true);
 
-    if (extended && !emu_queue_ps2_scan_code(PS2_SCANCODE_EXTENDED))
-        return false;
-
-    if (release && !emu_queue_ps2_scan_code(PS2_SCANCODE_BREAK))
-        return false;
-
-    return emu_queue_ps2_scan_code(scancode);
+    return true;
 }
 
 void events_set_shortcut(int controller, int hotkey, bool pressed)
@@ -251,7 +263,7 @@ void events_release_rewind(void)
 
 void events_shortcuts(const SDL_Event* event)
 {
-    if (events_queue_ps2_key(event)) 
+    if (events_queue_ps2_key(event))
         return;
 
     if (event->type == SDL_EVENT_KEY_UP)

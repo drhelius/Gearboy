@@ -504,10 +504,11 @@ static void update_input(GearboyCore* target, unsigned port, int player)
         }
     }
 
-    if (port == 0) {
-        if (barcode_enabled) libretro_barcode_update_input((u16)ib);
-        if (ps2_keyboard_enabled) libretro_ps2_keyboard_update_input();
-    }
+    if (port == 0 && barcode_enabled)
+        libretro_barcode_update_input((u16)ib);
+    if (port == 0 && ps2_keyboard_enabled)
+        libretro_ps2_keyboard_update_input();
+
     bool raw_up = (ib & (1 << RETRO_DEVICE_ID_JOYPAD_UP)) != 0;
     bool raw_down = (ib & (1 << RETRO_DEVICE_ID_JOYPAD_DOWN)) != 0;
     bool raw_left = (ib & (1 << RETRO_DEVICE_ID_JOYPAD_LEFT)) != 0;

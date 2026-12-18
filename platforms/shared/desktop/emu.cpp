@@ -227,6 +227,7 @@ void emu_load_rom_async(const char* file_path, bool force_dmg, Cartridge::Cartri
 
     gui_debug_trace_logger_reset("media_change");
 
+    events_reset_ps2_keys();
     emu_debug_command = Debug_Command_None;
     emu_debug_step_frames_pending = 0;
     reset_buffers();
@@ -540,6 +541,7 @@ void emu_save_persistent_data(void)
 void emu_reset(bool force_dmg, Cartridge::CartridgeTypes mbc, bool force_gba, bool save_persistent_data)
 {
     gui_debug_trace_logger_reset("reset");
+    events_reset_ps2_keys();
     set_debug_start_state();
     emu_debug_step_frames_pending = 0;
     emu_debug_pc_changed = true;
@@ -668,6 +670,7 @@ void emu_load_ram(const char* file_path, bool force_dmg, Cartridge::CartridgeTyp
 
         emu_link_cable_stop();
         gui_debug_trace_logger_reset("media_change");
+        events_reset_ps2_keys();
         save_ram();
         gearboy->SetSGBEnabled(config_emulator.sgb);
         gearboy->SetSGBAllGames(config_emulator.sgb_all_games);
@@ -1473,7 +1476,10 @@ void emu_set_barcode_boy_mode(int mode)
     }
 
     if (barcode_was_enabled != gearboy->IsBarcodeBoyEnabled())
+    {
+        events_reset_ps2_keys();
         rewind_reset();
+    }
 }
 
 GB_BarcodeBoyResult emu_scan_barcode(const char* barcode)
@@ -1499,7 +1505,10 @@ void emu_set_ps2_keyboard_mode(int mode)
     }
 
     if (keyboard_was_enabled != gearboy->IsPS2KeyboardEnabled())
+    {
+        events_reset_ps2_keys();
         rewind_reset();
+    }
 }
 
 bool emu_ps2_keyboard_is_enabled(void)
@@ -1507,9 +1516,9 @@ bool emu_ps2_keyboard_is_enabled(void)
     return gearboy && !emu_is_empty() && gearboy->IsPS2KeyboardEnabled();
 }
 
-bool emu_queue_ps2_scan_code(u8 scan_code)
+bool emu_queue_ps2_scan_codes(const u8* codes, unsigned count, unsigned reserve)
 {
-    return gearboy && !emu_is_empty() && gearboy->QueuePS2KeyboardScanCode(scan_code);
+    return emu_ps2_keyboard_is_enabled() && gearboy->QueuePS2KeyboardScanCodes(codes, count, reserve);
 }
 
 bool emu_link_cable_connect(int session)
@@ -1549,6 +1558,7 @@ void emu_link_cable_pump(void)
 
     if (cable_connected != link_cable_applied)
     {
+        events_reset_ps2_keys();
         gearboy->SetLinkCableConnected(cable_connected);
         link_cable_applied = cable_connected;
     }

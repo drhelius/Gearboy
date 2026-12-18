@@ -155,7 +155,7 @@ public:
     GB_BarcodeBoyResult ScanBarcode(const char* barcode);
     void SetPS2KeyboardMode(GB_PS2KeyboardMode mode);
     bool IsPS2KeyboardEnabled() const;
-    bool QueuePS2KeyboardScanCode(u8 scan_code);
+    bool QueuePS2KeyboardScanCodes(const u8* codes, unsigned count, unsigned reserve = 0);
 
 private:
     void RenderDMGFrame(u16* pFrameBuffer) const;
