@@ -725,8 +725,23 @@ static void update_sensors(void)
 
 static void check_variables(void)
 {
+    bool barcode_was_forced = game_loaded && libretro_barcode_get_mode() == GB_BarcodeBoyMode_Enabled;
     libretro_barcode_check_variables();
     libretro_ps2_keyboard_check_variables();
+
+    if (libretro_barcode_get_mode() == GB_BarcodeBoyMode_Enabled &&
+        libretro_ps2_keyboard_get_mode() == GB_PS2KeyboardMode_Enabled)
+    {
+        const char* key = barcode_was_forced ? "gearboy_barcode_boy" : "gearboy_ps2_keyboard";
+        struct retro_variable mode = { key, "Auto" };
+        if (environ_cb(RETRO_ENVIRONMENT_SET_VARIABLE, &mode))
+        {
+            if (barcode_was_forced)
+                libretro_barcode_check_variables();
+            else
+                libretro_ps2_keyboard_check_variables();
+        }
+    }
 
     struct retro_variable var = {0};
 

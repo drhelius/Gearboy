@@ -417,6 +417,10 @@ static void after_defaults(void)
 
 static void normalize(void)
 {
+    if (config_emulator.barcode_boy_mode == GB_BarcodeBoyMode_Enabled &&
+        config_emulator.ps2_keyboard_mode == GB_PS2KeyboardMode_Enabled)
+        config_emulator.ps2_keyboard_mode = GB_PS2KeyboardMode_Auto;
+
 #if defined(GEARBOY_DISABLE_DISASSEMBLER)
     config_debug.debug = false;
 #endif

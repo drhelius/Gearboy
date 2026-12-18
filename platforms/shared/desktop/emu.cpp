@@ -1465,6 +1465,13 @@ void emu_set_barcode_boy_mode(int mode)
     bool barcode_was_enabled = gearboy->IsBarcodeBoyEnabled();
     gearboy->SetBarcodeBoyMode((GB_BarcodeBoyMode)config_emulator.barcode_boy_mode);
 
+    if (config_emulator.barcode_boy_mode == GB_BarcodeBoyMode_Enabled &&
+        config_emulator.ps2_keyboard_mode == GB_PS2KeyboardMode_Enabled)
+    {
+        config_emulator.ps2_keyboard_mode = GB_PS2KeyboardMode_Auto;
+        gearboy->SetPS2KeyboardMode(GB_PS2KeyboardMode_Auto);
+    }
+
     if (barcode_was_enabled != gearboy->IsBarcodeBoyEnabled())
         rewind_reset();
 }
@@ -1484,18 +1491,25 @@ void emu_set_ps2_keyboard_mode(int mode)
     bool keyboard_was_enabled = gearboy->IsPS2KeyboardEnabled();
     gearboy->SetPS2KeyboardMode((GB_PS2KeyboardMode)config_emulator.ps2_keyboard_mode);
 
+    if (config_emulator.ps2_keyboard_mode == GB_PS2KeyboardMode_Enabled &&
+        config_emulator.barcode_boy_mode == GB_BarcodeBoyMode_Enabled)
+    {
+        config_emulator.barcode_boy_mode = GB_BarcodeBoyMode_Auto;
+        gearboy->SetBarcodeBoyMode(GB_BarcodeBoyMode_Auto);
+    }
+
     if (keyboard_was_enabled != gearboy->IsPS2KeyboardEnabled())
         rewind_reset();
 }
 
 bool emu_ps2_keyboard_is_enabled(void)
 {
-    return gearboy && gearboy->IsPS2KeyboardEnabled();
+    return gearboy && !emu_is_empty() && gearboy->IsPS2KeyboardEnabled();
 }
 
 bool emu_queue_ps2_scan_code(u8 scan_code)
 {
-    return gearboy && gearboy->QueuePS2KeyboardScanCode(scan_code);
+    return gearboy && !emu_is_empty() && gearboy->QueuePS2KeyboardScanCode(scan_code);
 }
 
 bool emu_link_cable_connect(int session)
