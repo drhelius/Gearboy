@@ -357,13 +357,9 @@ else
 endif
 
 GIT_VERSION ?= $(shell git -c safe.directory="$(PROJECT_ROOT)" describe --abbrev=7 --dirty --always --tags || echo unknown)
-ifneq ($(GIT_VERSION), unknown)
-	CPPFLAGS += -DEMULATOR_BUILD=\"$(GIT_VERSION)\"
-endif
+GIT_VERSION := $(GIT_VERSION)
 
 include Makefile.common
-
-OBJECTS := $(SOURCES_C:.c=.o) $(SOURCES_CXX:.cpp=.o)
 
 INCLUDES += -I$(CORE_DIR) -I$(SOURCE_DIR)
 INCLUDES += -I$(DEPS_DIR)/miniz
@@ -371,26 +367,22 @@ INCLUDES += -I$(DEPS_DIR)/miniz
 CFLAGS   += -DGEARBOY_DISABLE_DISASSEMBLER -DGEARBOY_DISABLE_VGMRECORDER -Wall -fno-exceptions -D__LIBRETRO__ $(INCLUDES) $(fpic)
 CXXFLAGS += -DGEARBOY_DISABLE_DISASSEMBLER -DGEARBOY_DISABLE_VGMRECORDER -Wall -fno-exceptions -D__LIBRETRO__ $(INCLUDES) $(fpic)
 
-$(DEPS_DIR)/%.o: CPPFLAGS += -w
-
 all: $(TARGET) $(TARGET_NRO)
 	@echo Build complete: $(TARGET_NAME) $(BUILD_CONFIG) - $(GIT_VERSION) - $(platform)
 
-$(TARGET): $(OBJECTS)
+override OBJ_ROOT := obj/libretro
+OBJ_PLATFORM := $(firstword $(platform))/
+override CXXFLAGS += -std=c++11
+override CFLAGS += -std=gnu99
+include ../shared/makefiles/Makefile.objects
+
+$(TARGET):
 ifeq ($(STATIC_LINKING), 1)
+	$(RM) $@
 	$(AR) rcs $@ $(OBJECTS)
 else
-	+$(CXX) $(fpic) $(SHARED) -o $@ $(OBJECTS) $(LDFLAGS)
+	$(CXX) $(fpic) $(SHARED) -o $@ $(OBJECTS) $(LDFLAGS)
 endif
-
-%.o: %.cpp
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++11 -c -o $@ $<
-
-%.o: %.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu99 -c -o $@ $<
-
-clean:
-	rm -f $(OBJECTS) $(TARGET) $(TARGET_NRO)
 
 install:
 	install -D -m 755 $(TARGET) $(DESTDIR)$(libdir)/$(LIBRETRO_INSTALL_DIR)/$(TARGET)
@@ -400,4 +392,4 @@ uninstall:
 	rm $(DESTDIR)$(libdir)/$(LIBRETRO_INSTALL_DIR)/$(TARGET)
 	rm $(DESTDIR)$(libdir)/$(LIBRETRO_INSTALL_DIR)/$(TARGET_NAME).libretro
 
-.PHONY: clean install uninstall
+.PHONY: all install uninstall

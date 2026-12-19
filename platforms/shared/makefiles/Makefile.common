@@ -14,12 +14,9 @@ endef
 export HEADER
 
 TARGET_NAME = gearboy
-GIT_VERSION := $(shell git describe --abbrev=7 --dirty --always --tags)
+GIT_VERSION := $(shell git describe --abbrev=7 --dirty --always --tags 2>/dev/null || echo unknown)
 UNAME_S := $(shell uname -s)
 PLATFORM = "undefined"
-
-OBJECTS += $(SOURCES_C:.c=.o) $(SOURCES_CXX:.cpp=.o)
-CODEQL_OBJECTS := $(filter-out $(DEPS_DIR)/%,$(OBJECTS))
 
 INCLUDES += -I$(SRC_DIR) -I$(DESKTOP_SRC_DIR)
 
@@ -40,9 +37,7 @@ else
 endif
 
 CPPFLAGS += $(INCLUDES)
-CPPFLAGS += -Wall -Wextra -Wformat -DEMULATOR_BUILD=\"$(GIT_VERSION)\"
-
-$(DEPS_DIR)/%.o: CPPFLAGS += -w
+CPPFLAGS += -Wall -Wextra -Wformat
 
 CXXFLAGS += -std=c++11 -fno-exceptions
 CFLAGS += -std=gnu99
@@ -65,45 +60,39 @@ ifeq ($(SANITIZE), 1)
     LDFLAGS += -fsanitize=address,undefined
 endif
 
+SDL_CFLAGS := $(shell pkg-config --cflags sdl3)
+SDL_LIBS := $(shell pkg-config --libs sdl3)
+CPPFLAGS += $(SDL_CFLAGS)
+
 ifeq ($(UNAME_S), Linux)
     PLATFORM = "Linux"
-    LDFLAGS += -lGL -ldl -latomic `pkg-config --libs sdl3`
-    CPPFLAGS += `pkg-config --cflags sdl3`
+    LDFLAGS += -lGL -ldl -latomic $(SDL_LIBS)
     TARGET := $(TARGET_NAME)
 else ifeq ($(UNAME_S), Darwin)
     PLATFORM = "macOS"
-    LDFLAGS += -framework OpenGL `pkg-config --libs sdl3`
-    CPPFLAGS += `pkg-config --cflags sdl3`
+    LDFLAGS += -framework OpenGL $(SDL_LIBS)
     CPPFLAGS += -I/opt/local/include
     TARGET := $(TARGET_NAME)
 else
     PLATFORM = "Generic Unix-like/BSD"
-    LDFLAGS += -lGL `pkg-config --libs sdl3`
+    LDFLAGS += -lGL $(SDL_LIBS)
     CXXFLAGS += -std=gnu++11
-    CPPFLAGS += `pkg-config --cflags sdl3`
     TARGET := $(TARGET_NAME)
 endif
 
 all: header $(TARGET)
 	@echo Build completed: $(TARGET_NAME) \($(BUILD_CONFIG)\) - $(GIT_VERSION) - $(PLATFORM)
 
-$(TARGET): $(OBJECTS)
+override OBJ_ROOT := obj/desktop
+include ../shared/makefiles/Makefile.objects
+
+$(TARGET):
 	$(CXX) -o $@ $(OBJECTS) $(LDFLAGS)
-
-%.o: %.mm
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c -o $@ $<
-
-%.o: %.cpp
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c -o $@ $<
-
-%.o: %.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
-
-clean:
-	rm -f $(OBJECTS) $(TARGET)
 
 header:
 	@echo "$$HEADER"
 
-codeql: $(CODEQL_OBJECTS)
-    @echo CodeQL build completed: $(TARGET_NAME)
+codeql: $(filter-out $(OBJ_DIR)/platforms/shared/dependencies/%,$(OBJECTS))
+	@echo CodeQL build completed: $(TARGET_NAME)
+
+.PHONY: all header codeql

@@ -1,0 +1,72 @@
+empty :=
+space := $(empty) $(empty)
+ifeq ($(filter -arch,$(ARCHFLAGS)),)
+    BUILD_ARCHS := $(firstword $(subst -, ,$(shell $(CXX) -dumpmachine)))
+else
+    BUILD_ARCHS := $(filter-out -arch,$(ARCHFLAGS))
+endif
+
+OBJ_DIR := $(OBJ_ROOT)/$(OBJ_PLATFORM)$(subst $(space),-,$(BUILD_ARCHS))/$(BUILD_CONFIG)
+source_paths = $(subst $(abspath ../..)/,,$(abspath $(1)))
+object_files = $(patsubst %,$(OBJ_DIR)/%.o,$(basename $(call source_paths,$(1))))
+SOURCES := $(SOURCES_MM) $(SOURCES_C) $(SOURCES_CXX)
+OBJECTS := $(call object_files,$(SOURCES))
+
+COMPILE_STAMP := $(OBJ_DIR)/compile.flags
+VERSION_STAMP := $(OBJ_DIR)/version
+LINK_STAMP := $(OBJ_ROOT)/$(TARGET).link
+COMPILE_FLAGS := $(CC) | $(CXX) | $(CPPFLAGS) | $(CFLAGS) | $(CXXFLAGS)
+LINK_FLAGS := $(CXX) $(fpic) $(SHARED) $(LDFLAGS) | $(STATIC_LINKING) $(AR) | $(OBJECTS)
+
+ifneq ($(COMPILE_FLAGS),$(shell cat $(COMPILE_STAMP) 2>/dev/null))
+    .PHONY: $(COMPILE_STAMP)
+endif
+ifneq ($(GIT_VERSION),$(shell cat $(VERSION_STAMP) 2>/dev/null))
+    .PHONY: $(VERSION_STAMP)
+endif
+ifneq ($(LINK_FLAGS),$(shell cat $(LINK_STAMP) 2>/dev/null))
+    .PHONY: $(LINK_STAMP)
+endif
+
+$(COMPILE_STAMP): stamp := $(COMPILE_FLAGS)
+$(VERSION_STAMP): stamp := $(GIT_VERSION)
+$(LINK_STAMP): stamp := $(LINK_FLAGS)
+$(COMPILE_STAMP) $(VERSION_STAMP) $(LINK_STAMP):
+	@mkdir -p $(@D)
+	@printf '%s\n' '$(subst ','"'"',$(stamp))' > $@
+
+VERSION_SOURCES := $(shell grep -lE 'GEARBOY_VERSION|EMULATOR_BUILD' $(filter-out $(DEPS_DIR)/%,$(SOURCES)))
+$(call object_files,$(VERSION_SOURCES)): $(VERSION_STAMP)
+ifneq ($(GIT_VERSION),unknown)
+    CPPFLAGS += -DEMULATOR_BUILD=\"$(GIT_VERSION)\"
+endif
+
+$(TARGET): $(OBJECTS) $(COMPILE_STAMP) $(VERSION_STAMP) $(LINK_STAMP)
+$(OBJECTS): $(COMPILE_STAMP)
+$(OBJ_DIR)/platforms/shared/dependencies/%.o: CPPFLAGS += -w
+
+DEPFLAGS = -MMD -MP
+DEPS := $(OBJECTS:.o=.d)
+ifneq ($(word 2,$(BUILD_ARCHS)),)
+    DEPFLAGS += $(foreach arch,$(BUILD_ARCHS),-Xarch_$(arch) -MF$(@:.o=.$(arch).d))
+    DEPS := $(foreach arch,$(BUILD_ARCHS),$(OBJECTS:.o=.$(arch).d))
+endif
+
+$(OBJ_DIR)/%.o: ../../%.mm
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c -o $@ $<
+
+$(OBJ_DIR)/%.o: ../../%.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c -o $@ $<
+
+$(OBJ_DIR)/%.o: ../../%.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
+
+clean:
+	rm -rf $(OBJ_ROOT)
+	$(RM) $(TARGET) $(TARGET_NRO)
+
+.PHONY: clean
+-include $(DEPS)

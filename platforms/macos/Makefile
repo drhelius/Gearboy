@@ -1,7 +1,8 @@
 include ../shared/makefiles/Makefile.sources
 
 SOURCES_MM += macos.mm
-OBJECTS += $(SOURCES_MM:.mm=.o)
+CPPFLAGS += $(ARCHFLAGS)
+LDFLAGS += $(ARCHFLAGS)
 LDFLAGS += -framework AppKit
 
 include ../shared/makefiles/Makefile.common
