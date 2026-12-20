@@ -47,9 +47,12 @@ MemEditor::MemEditor()
     m_read_only = false;
     m_goto_address[0] = 0;
     m_find_next[0] = 0;
-    m_add_bookmark = false;
+    m_new_bookmark = {};
+    m_bookmark_address[0] = 0;
     m_watch_window = false;
-    m_add_watch = false;
+    m_new_watch = {};
+    m_watch_address[0] = 0;
+    m_watch_size_open = false;
     InitPointer(m_gui_font);
     InitPointer(m_draw_list);
     m_search_window = false;
@@ -819,12 +822,12 @@ void MemEditor::DrawContexMenu(int address, bool cell_hovered, bool options)
         {
             if (ImGui::Selectable("Add Bookmark..."))
             {
-                m_add_bookmark = true;
+                AddBookmark();
             }
 
             if (ImGui::Selectable("Add Watch..."))
             {
-                m_add_watch = true;
+                AddWatch();
             }
         }
 
@@ -839,77 +842,40 @@ void MemEditor::BookMarkPopup()
     char popup_title[64];
     snprintf(popup_title, 64, "Add %s Bookmark", m_title);
 
-    if (m_add_bookmark)
-    {
-        ImGui::OpenPopup(popup_title);
-        m_add_bookmark = false;
-    }
-
     PushGuiFont();
-
-    gui_center_next_window();
-
-    if (ImGui::BeginPopupModal(popup_title, NULL, ImGuiWindowFlags_AlwaysAutoResize))
+    if (gui_begin_entry_popup(popup_title, m_bookmark_popup))
     {
-        static char address[9] = "";
-        static char name[32] = "";
-        int initial_address = m_selection_start + m_mem_base_addr;
-
-        if (address[0] == 0 && initial_address >= 0)
-            snprintf(address, 9, m_hex_addr_format, initial_address);
-
+        float address_width = ImGui::CalcTextSize("0").x * (m_hex_addr_digits + 1);
         ImGui::Text("Name:");
-        ImGui::PushItemWidth(200);
-        ImGui::SetItemDefaultFocus();
-        ImGui::InputText("##name", name, IM_ARRAYSIZE(name));
+        ImGui::SetNextItemWidth(gui_entry_text_width(address_width));
+        if (ImGui::IsWindowAppearing())
+            ImGui::SetKeyboardFocusHere();
+        ImGui::InputText("##name", m_new_bookmark.name, IM_ARRAYSIZE(m_new_bookmark.name));
 
         ImGui::Text("Address:");
-
         char buf[32];
-        snprintf(buf, 32, m_hex_addr_format, m_mem_base_addr);
-        ImVec2 character_size = ImGui::CalcTextSize("0");
+        snprintf(buf, sizeof(buf), m_hex_addr_format, m_mem_base_addr);
+        ImGui::SetNextItemWidth(address_width);
+        ImGui::InputTextWithHint("##bookaddr", buf, m_bookmark_address, m_hex_addr_digits + 1,
+            ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
 
-        ImGui::PushItemWidth(character_size.x * (strlen(buf) + 1));
-        ImGui::InputTextWithHint("##bookaddr", buf, address, m_hex_addr_digits + 1, ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
-
-        ImGui::Separator();
-
-        if (ImGui::Button("OK", ImVec2(90, 0)))
+        u32 address = 0;
+        bool parsed = parse_hex_string(m_bookmark_address, strlen(m_bookmark_address), &address);
+        bool valid = parsed && address >= (u32)m_mem_base_addr && address < (u32)(m_mem_base_addr + m_mem_size);
+        if (!valid)
         {
-            u32 bookmark_address_value = 0;
-            if (parse_hex_string(address, strlen(address), &bookmark_address_value))
-            {
-                int bookmark_address = (int)bookmark_address_value;
-
-                if (strlen(name) == 0)
-                {
-                    snprintf(name, 32, "Bookmark_%06X", bookmark_address);
-                }
-
-                if (bookmark_address >= m_mem_base_addr && bookmark_address < (m_mem_base_addr + m_mem_size))
-                {
-                    Bookmark bookmark;
-                    bookmark.address = bookmark_address;
-                    snprintf(bookmark.name, 32, "%s", name);
-                    m_bookmarks.push_back(bookmark);
-                }
-
-                ImGui::CloseCurrentPopup();
-                address[0] = 0;
-                name[0] = 0;
-            }
+            ImGui::SameLine();
+            ImGui::TextColored(orange, "%s", parsed ? "Out of range" : "Enter a hex address");
         }
 
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel", ImVec2(90, 0)))
+        if (gui_end_entry_popup(m_bookmark_popup, valid))
         {
-            ImGui::CloseCurrentPopup();
-            address[0] = 0;
-            name[0] = 0;
+            m_new_bookmark.address = (int)address;
+            if (!m_new_bookmark.name[0])
+                snprintf(m_new_bookmark.name, sizeof(m_new_bookmark.name), "Bookmark_%06X", address);
+            m_bookmarks.push_back(m_new_bookmark);
         }
-        ImGui::EndPopup();
     }
-
     PopGuiFont();
 }
 
@@ -918,85 +884,67 @@ void MemEditor::WatchPopup()
     char popup_title[64];
     snprintf(popup_title, 64, "Add %s Watch", m_title);
 
-    if (m_add_watch)
-    {
-        ImGui::OpenPopup(popup_title);
-        m_add_watch = false;
-    }
-
     PushGuiFont();
-
-    gui_center_next_window();
-
-    if (ImGui::BeginPopupModal(popup_title, NULL, ImGuiWindowFlags_AlwaysAutoResize))
+    if (gui_begin_entry_popup(popup_title, m_watch_popup))
     {
-        static char address[9] = "";
-        static char notes[128] = "";
-        static int size = 0;
-
-        int initial_address = m_selection_start + m_mem_base_addr;
-
-        if (address[0] == 0 && initial_address >= 0)
-            snprintf(address, 9, m_hex_addr_format, initial_address);
+        bool appearing = ImGui::IsWindowAppearing();
+        bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+        bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+        bool combo_was_open = m_watch_size_open;
 
         ImGui::Text("Address:");
-
         char buf[32];
-        snprintf(buf, 32, m_hex_addr_format, m_mem_base_addr);
-        ImVec2 character_size = ImGui::CalcTextSize("0");
+        snprintf(buf, sizeof(buf), m_hex_addr_format, m_mem_base_addr);
+        float address_width = ImGui::CalcTextSize("0").x * (m_hex_addr_digits + 1);
+        ImGui::SetNextItemWidth(address_width);
+        if (appearing)
+            ImGui::SetKeyboardFocusHere();
+        ImGui::InputTextWithHint("##watchaddr", buf, m_watch_address, m_hex_addr_digits + 1,
+            ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
 
-        ImGui::PushItemWidth(character_size.x * (strlen(buf) + 1));
-        ImGui::SetItemDefaultFocus();
-
-        ImGui::InputTextWithHint("##bookaddr", buf, address, m_hex_addr_digits + 1, ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
+        u32 address = 0;
+        bool parsed = parse_hex_string(m_watch_address, strlen(m_watch_address), &address);
+        bool valid = parsed && CanWatchRangeFit((int)address, m_new_watch.size);
+        if (!valid)
+        {
+            ImGui::SameLine();
+            ImGui::TextColored(orange, "%s", parsed ? "Watch out of range" : "Enter a hex address");
+        }
 
         ImGui::Text("Size:");
-        ImGui::PushItemWidth(120);
-        ImGui::Combo("##watch_size", &size, "8 bits\0" "16 bits\0" "24 bits\0" "32 bits\0\0");
+        ImGui::SetNextItemWidth(120);
+        static const char* sizes[] = { "8 bits", "16 bits", "24 bits", "32 bits" };
+        bool combo_open = ImGui::BeginCombo("##watch_size", sizes[m_new_watch.size]);
+        if (combo_open)
+        {
+            for (int i = 0; i < IM_ARRAYSIZE(sizes); i++)
+            {
+                bool selected = m_new_watch.size == i;
+                if (ImGui::Selectable(sizes[i], selected))
+                {
+                    m_new_watch.size = i;
+                    valid = parsed && CanWatchRangeFit((int)address, i);
+                }
+                if (selected)
+                    ImGui::SetItemDefaultFocus();
+            }
+            if (combo_was_open && (escape || enter))
+                ImGui::CloseCurrentPopup();
+            ImGui::EndCombo();
+        }
+        m_watch_size_open = ImGui::IsPopupOpen(NULL, ImGuiPopupFlags_AnyPopupId);
 
         ImGui::Text("Description:");
-        ImGui::PushItemWidth(200);
-        ImGui::InputText("##name", notes, IM_ARRAYSIZE(notes));
+        ImGui::SetNextItemWidth(gui_entry_text_width(address_width));
+        ImGui::InputText("##name", m_new_watch.notes, IM_ARRAYSIZE(m_new_watch.notes));
 
-        ImGui::Separator();
-
-        if (ImGui::Button("OK", ImVec2(90, 0)))
+        if (gui_end_entry_popup(m_watch_popup, valid, !combo_was_open && !combo_open))
         {
-            u32 watch_address_value = 0;
-            if (parse_hex_string(address, strlen(address), &watch_address_value))
-            {
-                int watch_address = (int)watch_address_value;
-
-                if (CanWatchRangeFit(watch_address, size))
-                {
-                    Watch watch;
-                    watch.address = watch_address;
-                    snprintf(watch.notes, 128, "%s", notes);
-                    watch.size = size;
-                    watch.format = 0;
-                    m_watches.push_back(watch);
-                }
-
-                ImGui::CloseCurrentPopup();
-                address[0] = 0;
-                notes[0] = 0;
-                size = 0;
-
-                m_watch_window = true;
-            }
+            m_new_watch.address = (int)address;
+            m_watches.push_back(m_new_watch);
+            m_watch_window = true;
         }
-
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel", ImVec2(90, 0)))
-        {
-            ImGui::CloseCurrentPopup();
-            address[0] = 0;
-            notes[0] = 0;
-            size = 0;
-        }
-        ImGui::EndPopup();
     }
-
     PopGuiFont();
 }
 
@@ -1120,7 +1068,7 @@ void MemEditor::WatchWindow()
 
     if (ImGui::Button("Add Watch"))
     {
-        m_add_watch = true;
+        AddWatch();
     }
 
     ImGui::SameLine();
@@ -1902,7 +1850,9 @@ void MemEditor::LoadFromBinaryFile(const char* file_path)
 
 void MemEditor::AddBookmark()
 {
-    m_add_bookmark = true;
+    m_new_bookmark = {};
+    snprintf(m_bookmark_address, sizeof(m_bookmark_address), m_hex_addr_format, m_selection_start + m_mem_base_addr);
+    gui_request_entry_popup(m_bookmark_popup);
 }
 
 void MemEditor::RemoveBookmarks()
@@ -2261,7 +2211,10 @@ int MemEditor::FindSequence(const char* value, bool text, bool case_sensitive, i
 
 void MemEditor::AddWatch()
 {
-    m_add_watch = true;
+    m_new_watch = {};
+    m_watch_size_open = false;
+    snprintf(m_watch_address, sizeof(m_watch_address), m_hex_addr_format, m_selection_start + m_mem_base_addr);
+    gui_request_entry_popup(m_watch_popup);
 }
 
 bool MemEditor::AddWatchDirect(int address, const char* notes, int size)

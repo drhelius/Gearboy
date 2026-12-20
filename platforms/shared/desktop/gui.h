@@ -116,7 +116,17 @@ const gui_HotkeyMapping gui_hotkey_map[] =
     {gui_ShortcutDebugGoBack, config_HotkeyIndex_DebugGoBack, false},
 };
 
+struct gui_PopupAnchor
+{
+    ImVec2 position;
+    float top = 0;
+    ImGuiID viewport = 0;
+    ImGuiID source = 0;
+    bool requested = false;
+};
+
 EXTERN bool gui_in_use;
+EXTERN bool gui_entry_popup_active;
 EXTERN bool gui_main_window_hovered;
 EXTERN ImFont* gui_default_font;
 EXTERN ImFont* gui_default_fonts[2][4];
@@ -145,6 +155,10 @@ EXTERN void gui_load_state_after_media(int slot, const char* path);
 EXTERN void gui_set_style(void);
 EXTERN void gui_set_error_message(const char* message);
 EXTERN void gui_center_next_window(void);
+EXTERN void gui_request_entry_popup(gui_PopupAnchor& anchor);
+EXTERN bool gui_begin_entry_popup(const char* title, gui_PopupAnchor& anchor);
+EXTERN float gui_entry_text_width(float address_width);
+EXTERN bool gui_end_entry_popup(const gui_PopupAnchor& anchor, bool valid, bool handle_keys = true);
 EXTERN ImVec2 gui_snap_to_physical_pixel(const ImVec2& pos);
 EXTERN bool gui_has_open_window(void);
 Cartridge::CartridgeTypes gui_get_mbc(int index);

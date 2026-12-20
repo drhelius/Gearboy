@@ -25,6 +25,7 @@
 #include <vector>
 #include <iostream>
 #include "imgui.h"
+#include "gui.h"
 
 class MemEditor
 {
@@ -163,10 +164,15 @@ private:
     bool m_read_only;
     char m_goto_address[7];
     char m_find_next[5];
-    bool m_add_bookmark;
+    gui_PopupAnchor m_bookmark_popup;
+    Bookmark m_new_bookmark;
+    char m_bookmark_address[9];
     std::vector<Bookmark> m_bookmarks;
     bool m_watch_window;
-    bool m_add_watch;
+    gui_PopupAnchor m_watch_popup;
+    Watch m_new_watch;
+    char m_watch_address[9];
+    bool m_watch_size_open;
     std::vector<Watch> m_watches;
     ImFont* m_gui_font;
     ImDrawList* m_draw_list;

@@ -618,7 +618,7 @@ static void sdl_events(void)
             sdl_events_app(&event);
 
             bool captured = events_is_keyboard_captured();
-            bool keyboard_available = !file_dialog_active && !ImGui::GetIO().WantCaptureKeyboard &&
+            bool keyboard_available = !file_dialog_active && !gui_entry_popup_active && !ImGui::GetIO().WantCaptureKeyboard &&
                 !(captured && gui_in_use);
             bool captured_event = captured && keyboard_available && (event.type == SDL_EVENT_KEY_DOWN ||
                 event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_TEXT_EDITING);

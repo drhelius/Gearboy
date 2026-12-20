@@ -46,6 +46,7 @@
 #include "gui_debug.h"
 
 static bool error_window_active = false;
+static ImGuiID restore_focus_window = 0;
 static char error_message[4096] = "";
 static bool loading_rom_active = false;
 static gui_RomLoadMode rom_load_mode = gui_RomLoadNoAutoState;
@@ -183,7 +184,9 @@ void gui_render(void)
     if (config_debug.debug)
         ImGui::DockSpaceOverViewport();
 
-    gui_in_use = gui_dialog_in_use;
+    gui_entry_popup_active = gui_entry_popup_active && (ImGui::IsKeyDown(ImGuiKey_Enter) ||
+        ImGui::IsKeyDown(ImGuiKey_KeypadEnter) || ImGui::IsKeyDown(ImGuiKey_Escape));
+    gui_in_use = gui_dialog_in_use || gui_entry_popup_active;
 
     gui_main_menu();
 
@@ -193,6 +196,13 @@ void gui_render(void)
         main_window();
 
     gui_debug_windows();
+    if (restore_focus_window)
+    {
+        ImGuiWindow* source = ImGui::FindWindowByID(restore_focus_window);
+        if (source && source->Active)
+            ImGui::FocusWindow(source);
+        restore_focus_window = 0;
+    }
     gui_cheats_window();
     gui_shader_parameters_window();
 
@@ -408,6 +418,114 @@ void gui_center_next_window(void)
 {
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+}
+
+void gui_request_entry_popup(gui_PopupAnchor& anchor)
+{
+    ImGuiWindow* source = ImGui::GetCurrentWindow();
+    while ((source->Flags & ImGuiWindowFlags_Popup) && source->ParentWindow)
+        source = source->ParentWindow;
+
+    anchor.source = source->RootWindow->ID;
+    anchor.viewport = source->Viewport->ID;
+    anchor.position = ImGui::GetMousePos();
+    anchor.top = anchor.position.y;
+    ImGuiID item = ImGui::GetItemID();
+    if (!ImGui::IsMousePosValid() || (item && ImGui::GetCurrentContext()->NavActivateId == item))
+    {
+        if (item)
+        {
+            anchor.position = ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y);
+            anchor.top = ImGui::GetItemRectMin().y;
+        }
+        else
+            anchor.viewport = 0;
+    }
+    anchor.requested = true;
+    gui_entry_popup_active = true;
+    gui_in_use = true;
+}
+
+bool gui_begin_entry_popup(const char* title, gui_PopupAnchor& anchor)
+{
+    bool opening = anchor.requested;
+    if (opening)
+    {
+        anchor.requested = false;
+        ImGui::OpenPopup(title);
+    }
+    if (!ImGui::IsPopupOpen(title))
+        return false;
+
+    gui_entry_popup_active = true;
+    gui_in_use = true;
+    if (anchor.viewport)
+    {
+        ImGuiViewport* viewport = ImGui::FindViewportByID(anchor.viewport);
+        if (viewport && viewport->WorkSize.x > 0 && viewport->WorkSize.y > 0)
+        {
+            ImVec2 position = anchor.position;
+            ImGuiWindow* popup = opening ? NULL : ImGui::FindWindowByName(title);
+            if (!popup)
+                ImGui::SetNextWindowViewport(viewport->ID);
+            else
+            {
+                ImVec2 size = ImGui::CalcWindowNextAutoFitSize(popup);
+                ImVec2 min_pos = viewport->WorkPos;
+                ImVec2 work_size = viewport->WorkSize;
+                ImRect bounds(min_pos, min_pos + work_size);
+                if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) &&
+                    (size.x > work_size.x || size.y > work_size.y || !bounds.Contains(position)))
+                {
+                    const ImGuiPlatformMonitor* monitor = ImGui::GetViewportPlatformMonitor(viewport);
+                    min_pos = monitor->WorkPos;
+                    work_size = monitor->WorkSize;
+                }
+                ImVec2 max_pos = ImMax(min_pos, min_pos + work_size - size);
+                float gap = ImGui::GetFontSize() * 0.5f;
+                position.x += position.x + gap <= max_pos.x ? gap : -size.x - gap;
+                position.y = position.y + gap <= max_pos.y ? position.y + gap : anchor.top - size.y - gap;
+                position = ImClamp(position, min_pos, max_pos);
+                anchor.viewport = 0;
+            }
+            ImGui::SetNextWindowPos(position);
+        }
+        else
+        {
+            anchor.viewport = 0;
+            ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        }
+    }
+    else if (opening)
+        gui_center_next_window();
+
+    return ImGui::BeginPopupModal(title, NULL, ImGuiWindowFlags_AlwaysAutoResize);
+}
+
+float gui_entry_text_width(float address_width)
+{
+    float width = address_width + ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize("Enter a hex address").x;
+    return ImMax(200.0f, width);
+}
+
+bool gui_end_entry_popup(const gui_PopupAnchor& anchor, bool valid, bool handle_keys)
+{
+    handle_keys = handle_keys && !ImGui::IsWindowAppearing();
+    bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+    ImGui::Separator();
+    ImGui::BeginDisabled(!valid);
+    bool accept = ImGui::Button("OK", ImVec2(90, 0)) || (handle_keys && enter && valid);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    bool cancel = ImGui::Button("Cancel", ImVec2(90, 0)) || (handle_keys && ImGui::IsKeyPressed(ImGuiKey_Escape, false));
+    if (accept || cancel)
+    {
+        ImGui::CloseCurrentPopup();
+        restore_focus_window = anchor.source;
+        gui_entry_popup_active = enter || ImGui::IsKeyDown(ImGuiKey_Escape);
+    }
+    ImGui::EndPopup();
+    return accept && !cancel;
 }
 
 bool gui_has_open_window(void)
