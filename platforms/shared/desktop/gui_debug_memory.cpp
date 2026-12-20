@@ -19,6 +19,7 @@
 static MemEditor mem_edit[MEMORY_EDITOR_MAX];
 static int current_mem_edit = 0;
 static int mem_edit_select = -1;
+static bool reveal_memory = false;
 static char set_value_buffer[8] = "";
 static int current_rom0_bank = -1;
 static int current_rom1_bank = -1;
@@ -73,6 +74,8 @@ void gui_debug_memory_destroy(void)
 
 void gui_debug_memory_reset(void)
 {
+    mem_edit_select = -1;
+    reveal_memory = false;
     GearboyCore* core = emu_get_core();
     Memory* memory = core->GetMemory();
     MemoryRule* rule = memory->GetCurrentRule();
@@ -130,6 +133,13 @@ void gui_debug_window_memory(void)
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
     ImGui::SetNextWindowPos(ImVec2(60, 60), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(594, 400), ImGuiCond_FirstUseEver);
+
+    if (reveal_memory)
+    {
+        reveal_memory = false;
+        ImGui::SetNextWindowCollapsed(false);
+        ImGui::SetNextWindowFocus();
+    }
 
     ImGui::Begin("Memory Editor", &config_debug.show_memory, ImGuiWindowFlags_MenuBar);
 
@@ -405,8 +415,10 @@ void gui_debug_memory_select_all(void)
 
 void gui_debug_memory_goto(int editor, int address)
 {
+    reveal_memory = true;
     config_debug.show_memory = true;
     mem_edit_select = editor;
+    refresh_memory_banks();
     mem_edit[editor].JumpToAddress(address);
 }
 

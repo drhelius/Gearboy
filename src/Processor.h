@@ -133,7 +133,7 @@ public:
     void SetPC(u16 value);
     void SetDisassemblerSyntax(GB_Disassembler_Syntax syntax);
     NO_INLINE void DisassembleNextOPCode();
-    NO_INLINE void PopulateDisassemblerRecord(GB_Disassembler_Record* record, u16 address);
+    NO_INLINE void PopulateDisassemblerRecord(GB_Disassembler_Record* record, u16 address, bool preview = false);
     void InvalidateOverlappingRecords(u16 address, u8 opcode_size);
     void DisassembleAhead(int count);
     void DisassembleAhead(u16 start_address, int count, int depth);

@@ -881,7 +881,7 @@ void Processor::SetDisassemblerOperand(GB_Disassembler_Record* record, u16 addre
     SetDisassemblerOperandText(record, text);
 }
 
-void Processor::PopulateDisassemblerRecord(GB_Disassembler_Record* record, u16 address)
+void Processor::PopulateDisassemblerRecord(GB_Disassembler_Record* record, u16 address, bool preview)
 {
 #ifndef GEARBOY_DISABLE_DISASSEMBLER
 
@@ -901,19 +901,19 @@ void Processor::PopulateDisassemblerRecord(GB_Disassembler_Record* record, u16 a
     record->operand_offset = 0;
     record->operand_length = 0;
 
-    if (m_debug_next_irq > 0)
+    if (!preview && m_debug_next_irq > 0)
     {
         record->irq = m_debug_next_irq;
         m_debug_next_irq = 0;
     }
 
-    u8 opcode = m_pMemory->DebugRetrieve(address);
+    u8 opcode = preview ? record->opcodes[0] : m_pMemory->DebugRetrieve(address);
     bool cb_prefix = (opcode == 0xCB);
 
     stOPCodeInfo info;
     if (cb_prefix)
     {
-        u8 cb_opcode = m_pMemory->DebugRetrieve(address + 1);
+        u8 cb_opcode = preview ? record->opcodes[1] : m_pMemory->DebugRetrieve(address + 1);
         info = kOPCodeCBNames[cb_opcode];
     }
     else
@@ -923,14 +923,18 @@ void Processor::PopulateDisassemblerRecord(GB_Disassembler_Record* record, u16 a
 
     record->size = info.size;
 
-    for (int i = 0; i < info.size && i < 4; i++)
-        record->opcodes[i] = m_pMemory->DebugRetrieve(address + i);
+    if (!preview)
+    {
+        for (int i = 0; i < info.size && i < 4; i++)
+            record->opcodes[i] = m_pMemory->DebugRetrieve(address + i);
+    }
 
     format_hex_bytes(record->opcodes,
                      MIN(record->size, (int)sizeof(record->opcodes)),
                      record->bytes, sizeof(record->bytes));
 
-    InvalidateOverlappingRecords(address, (u8)record->size);
+    if (!preview)
+        InvalidateOverlappingRecords(address, (u8)record->size);
 
     int name_first = cb_prefix ? 1 : 0;
     const char* format = info.name[m_disassembler_syntax];
@@ -1041,7 +1045,7 @@ void Processor::PopulateDisassemblerRecord(GB_Disassembler_Record* record, u16 a
         snprintf(record->auto_symbol, 64, k_irq_auto_symbol_format[record->irq], record->bank, address);
     }
 
-    if (record->jump)
+    if (!preview && record->jump)
     {
         GB_Disassembler_Record* target = m_pMemory->GetOrCreateDisassemblerRecord(record->jump_address);
         if (IsValidPointer(target))
@@ -1074,6 +1078,7 @@ void Processor::PopulateDisassemblerRecord(GB_Disassembler_Record* record, u16 a
 #else
     UNUSED(record);
     UNUSED(address);
+    UNUSED(preview);
 #endif
 }
 

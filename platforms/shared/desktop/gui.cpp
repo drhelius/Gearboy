@@ -354,6 +354,7 @@ bool gui_load_rom(const char* path, const char* symbol_path, gui_RomLoadMode mod
     }
     else
         loading_symbol_path[0] = '\0';
+    gui_debug_disassembler_reset();
     loading_rom_active = true;
 
     emu_load_rom_async(path, config_emulator.force_dmg, gui_get_mbc(config_emulator.mbc), config_emulator.force_gba);
