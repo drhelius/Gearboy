@@ -38,13 +38,27 @@ struct DisassemblerLine
     u16 address;
     bool is_breakpoint;
     GS_Disassembler_Record* record;
-    char name_enhanced[64];
-    char tooltip[128];
+    char name_enhanced[128];
+    const char* tooltip_name;
+    const char* tooltip_color;
     u16 tooltip_address;
-    bool tooltip_has_value;
     int name_real_length;
     DebugSymbol* symbol;
     bool is_auto_symbol;
+};
+
+struct EffectiveAddress
+{
+    bool valid;
+    bool jump;
+    const char* reg;
+    u16 address;
+    u16 bank;
+    int width;
+    int value;
+    int editor;
+    int editor_address;
+    int editor_bank;
 };
 
 struct DisassemblerBookmark
@@ -98,14 +112,16 @@ static void draw_breakpoints(void);
 static void draw_breakpoints_content(void);
 static void prepare_drawable_lines(void);
 static void draw_disassembly(void);
-static void draw_context_menu(DisassemblerLine* line);
+static EffectiveAddress resolve_effective_address(const DisassemblerLine* line);
+static bool target_mapping_matches(const EffectiveAddress& target);
+static void draw_context_menu(DisassemblerLine* line, const EffectiveAddress* effective);
 static void add_debug_symbols();
 static void add_symbol(const char* line);
 static void add_breakpoint(int type);
 static void request_goto_address(u16 addr);
 static bool is_return_instruction(GS_Disassembler_Record* record);
-static void draw_disassembler_tooltip(DisassemblerLine* line);
-static void set_disassembler_tooltip(DisassemblerLine* line, const char* color, const char* name, u16 address, bool has_value);
+static void draw_disassembler_tooltip(DisassemblerLine* line, const EffectiveAddress& effective);
+static void set_disassembler_tooltip(DisassemblerLine* line, const char* color, const char* name, u16 address);
 static bool get_record_operand(GS_Disassembler_Record* record, u16* out_address, bool* out_is_zp);
 static void replace_symbols(DisassemblerLine* line, const char* jump_color, const char* operand_color, const char* auto_color, const char* original_color);
 static void replace_labels(DisassemblerLine* line, const char* color, const char* original_color);
@@ -661,10 +677,10 @@ static void prepare_drawable_lines(void)
             line.symbol = NULL;
             line.is_breakpoint = false;
             line.record = record;
-            snprintf(line.name_enhanced, 64, "%s", line.record->name);
-            line.tooltip[0] = 0;
+            snprintf(line.name_enhanced, sizeof(line.name_enhanced), "%s", line.record->name);
+            line.tooltip_name = NULL;
+            line.tooltip_color = NULL;
             line.tooltip_address = 0;
-            line.tooltip_has_value = false;
 
             std::vector<Processor::GS_Breakpoint>* breakpoints = emu_get_core()->GetProcessor()->GetBreakpoints();
 
@@ -804,7 +820,13 @@ static void draw_disassembly(void)
                     ImGui::GetWindowDrawList()->AddRectFilled(p_min, p_max, ImGui::GetColorU32(bg_color));
                 }
 
-                draw_context_menu(&line);
+                bool show_effective = config_debug.dis_effective_addresses == 2 ||
+                    (config_debug.dis_effective_addresses == 1 && line.address == pc);
+                EffectiveAddress effective = {};
+                if (show_effective)
+                    effective = resolve_effective_address(&line);
+
+                draw_context_menu(&line, show_effective ? &effective : NULL);
 
                 ImVec4 color_segment = line.is_breakpoint ? red : magenta;
                 ImVec4 color_bank = line.is_breakpoint ? red : violet;
@@ -839,23 +861,46 @@ static void draw_disassembly(void)
                 ImGui::SameLine();
                 draw_instruction_name(&line, line.address == pc);
 
-                if (line.tooltip[0] != 0 && ImGui::IsItemHovered())
+                bool hovered = ImGui::IsItemHovered();
+                if (config_debug.dis_show_mem || effective.valid)
                 {
-                    draw_disassembler_tooltip(&line);
+                    int padding = MAX(0, 28 - line.name_real_length);
+                    ImGui::SameLine();
+                    if (config_debug.dis_show_mem)
+                    {
+                        int width = effective.valid ? 9 : 0;
+                        ImGui::TextColored(color_mem, "%*s;%-*s", padding, "", width, line.record->bytes);
+                        padding = 0;
+                    }
+
+                    if (effective.valid)
+                    {
+                        ImVec4 color_value = line.is_breakpoint ? red : orange;
+                        if (config_debug.dis_show_mem)
+                            ImGui::SameLine();
+                        ImGui::BeginGroup();
+                        ImGui::TextColored(color_mem, "%*s; ", padding, "");
+                        ImGui::SameLine(0, 0);
+                        ImGui::TextColored(color_addr, "$%04X", effective.address);
+                        if (!effective.jump)
+                        {
+                            ImGui::SameLine(0, 0);
+                            if (effective.value >= 0)
+                                ImGui::TextColored(color_value, " ($%0*X)", effective.width * 2, effective.value);
+                            else
+                                ImGui::TextColored(color_mem, " (--)");
+                        }
+                        ImGui::EndGroup();
+                        hovered |= ImGui::IsItemHovered();
+                    }
                 }
 
-                if (config_debug.dis_show_mem)
+                if (hovered)
                 {
-                    int len = line.name_real_length;
-                    char spaces[32];
-                    int offset = 28 - len;
-                    if (offset < 0)
-                        offset = 0;
-                    for (int i = 0; i < offset; i++)
-                        spaces[i] = ' ';
-                    spaces[offset] = 0;
-                    ImGui::SameLine();
-                    ImGui::TextColored(color_mem, "%s;%s", spaces, line.record->bytes);
+                    if (!show_effective)
+                        effective = resolve_effective_address(&line);
+                    if (line.tooltip_name || effective.valid)
+                        draw_disassembler_tooltip(&line, effective);
                 }
 
                 bool is_ret = is_return_instruction(line.record);
@@ -883,7 +928,7 @@ static void draw_disassembly(void)
 
 }
 
-static void draw_context_menu(DisassemblerLine* line)
+static void draw_context_menu(DisassemblerLine* line, const EffectiveAddress* effective)
 {
     ImGui::PopFont();
     if (ImGui::BeginPopupContextItem())
@@ -899,6 +944,18 @@ static void draw_context_menu(DisassemblerLine* line)
         if (ImGui::Selectable("Add Bookmark..."))
         {
             gui_debug_add_bookmark();
+        }
+
+        static EffectiveAddress target;
+        if (ImGui::IsWindowAppearing())
+            target = effective ? *effective : resolve_effective_address(line);
+
+        if (target.valid && !target.jump)
+        {
+            ImGui::BeginDisabled(target.editor < 0 || !target_mapping_matches(target));
+            if (ImGui::Selectable("Show in Memory Editor"))
+                gui_debug_memory_goto(target.editor, target.editor_address);
+            ImGui::EndDisabled();
         }
 
         if (ImGui::Selectable("Add Symbol..."))
@@ -1169,14 +1226,243 @@ static bool is_return_instruction(GS_Disassembler_Record* record)
     }
 }
 
-static void draw_disassembler_tooltip(DisassemblerLine* line)
+static int get_address_editor(u16 address, int& bank)
+{
+    GearboyCore* core = emu_get_core();
+    Memory* memory = core->GetMemory();
+    bank = 0;
+    if (address < 0x8000)
+    {
+        if (memory->IsBootromRegistryEnabled() && memory->IsBootromEnabled() &&
+            (address < 0x100 || (core->IsCGB() && address >= 0x200 && address < 0x900)))
+            return -1;
+        bank = memory->GetTraceBank(address);
+        return address < 0x4000 ? MEMORY_EDITOR_ROM0 : MEMORY_EDITOR_ROM1;
+    }
+    if (address < 0xA000)
+    {
+        bank = memory->GetCurrentLCDRAMBank();
+        return MEMORY_EDITOR_VRAM;
+    }
+    if (address < 0xC000)
+    {
+        MemoryRule* rule = memory->GetCurrentRule();
+        if (!rule || !core->GetCartridge()->HasRam() || (size_t)(address - 0xA000) >= rule->GetRamSize())
+            return -1;
+        bank = rule->GetCurrentRamBankIndex(address);
+        return MEMORY_EDITOR_RAM;
+    }
+    if (address < 0xE000)
+    {
+        if (!core->IsCGB())
+            return MEMORY_EDITOR_WRAM;
+        if (address < 0xD000)
+            return MEMORY_EDITOR_WRAM0;
+        bank = memory->GetCurrentCGBRAMBank();
+        return MEMORY_EDITOR_WRAM1;
+    }
+    if (address >= 0xFE00 && address < 0xFEA0)
+        return MEMORY_EDITOR_OAM;
+    if (address >= 0xFF00 && address < 0xFF80)
+        return MEMORY_EDITOR_IO;
+    if (address >= 0xFF80 && address < 0xFFFF)
+        return MEMORY_EDITOR_HIRAM;
+    return -1;
+}
+
+static bool target_mapping_matches(const EffectiveAddress& target)
+{
+    int bank;
+    return get_address_editor(target.editor_address, bank) == target.editor && bank == target.editor_bank;
+}
+
+static int peek_address(u16 address)
+{
+    GearboyCore* core = emu_get_core();
+    Memory* memory = core->GetMemory();
+    if (address < 0x8000)
+    {
+        Cartridge::CartridgeTypes mapper = core->GetMapperType();
+        if (mapper == Cartridge::CartridgeSachenMMC1 || mapper == Cartridge::CartridgeSachenMMC2 ||
+            mapper == Cartridge::CartridgeRocket)
+            return -1;
+        return memory->DebugRetrieve(address);
+    }
+    if (address < 0xA000)
+        return memory->GetVRAM()[address - 0x8000];
+    if (address < 0xC000)
+    {
+        switch (core->GetMapperType())
+        {
+            case Cartridge::CartridgeNoMBC:
+            case Cartridge::CartridgeMBC1:
+            case Cartridge::CartridgeMBC2:
+            case Cartridge::CartridgeMBC3:
+            case Cartridge::CartridgeMBC5:
+                return memory->GetCurrentRule() ? memory->GetCurrentRule()->DebugRead(address) : -1;
+            default:
+                return -1;
+        }
+    }
+    if (address < 0xFE00)
+    {
+        if (address >= 0xE000)
+            address -= 0x2000;
+        return address < 0xD000 ? memory->GetWRAM0()[address - 0xC000] : memory->GetWRAM1()[address - 0xD000];
+    }
+    if (core->IsCGB())
+    {
+        if (address == 0xFF4F)
+            return memory->DebugRetrieve(address) | 0xFE;
+        if (address >= 0xFF51 && address <= 0xFF55)
+            return memory->GetHDMARegister(address - 0xFF50);
+        if (address == 0xFF68 || address == 0xFF6A)
+            return memory->DebugRetrieve(address) | 0x40;
+        if (address == 0xFF69 || address == 0xFF6B)
+            return core->GetVideo()->CGBPaletteAccessBlocked() ? 0xFF : memory->DebugRetrieve(address);
+        if (address == 0xFF70)
+            return memory->DebugRetrieve(address) | 0xF8;
+    }
+    if ((address >= 0xFEA0 && address <= 0xFF00) || address == 0xFF03 ||
+        (address >= 0xFF08 && address < 0xFF0F) || (address >= 0xFF10 && address <= 0xFF3F) ||
+        (address >= 0xFF4C && address < 0xFF80))
+        return -1;
+
+    u8 value = memory->DebugRetrieve(address);
+    switch (address)
+    {
+        case 0xFF07:
+            return value | 0xF8;
+        case 0xFF0F:
+            return value | 0xE0;
+        case 0xFF41:
+            return value | 0x80;
+        case 0xFF44:
+            return core->GetVideo()->IsScreenEnabled() ? value : 0;
+        default:
+            return value;
+    }
+}
+
+static EffectiveAddress resolve_effective_address(const DisassemblerLine* line)
+{
+    EffectiveAddress result = {};
+    const GB_Disassembler_Record* record = line->record;
+    if (record->size < 1 || record->size > 3)
+        return result;
+
+    Processor::ProcessorState* cpu = emu_get_core()->GetProcessor()->GetState();
+    u8 opcode = record->opcodes[0];
+    result.width = 1;
+    switch (opcode)
+    {
+        case 0x02: case 0x0A:
+            result.reg = "BC";
+            result.address = cpu->BC->GetValue();
+            break;
+        case 0x12: case 0x1A:
+            result.reg = "DE";
+            result.address = cpu->DE->GetValue();
+            break;
+        case 0xE0: case 0xF0:
+            if (record->size != 2)
+                return result;
+            result.address = 0xFF00 | record->opcodes[1];
+            break;
+        case 0xE2: case 0xF2:
+            result.reg = "$FF00 + C";
+            result.address = 0xFF00 | cpu->BC->GetLow();
+            break;
+        case 0xE9:
+            result.jump = true;
+            result.address = cpu->HL->GetValue();
+            break;
+        case 0x08: case 0xEA: case 0xFA:
+            if (record->size != 3)
+                return result;
+            result.address = record->opcodes[1] | (record->opcodes[2] << 8);
+            result.width = opcode == 0x08 ? 2 : 1;
+            break;
+        default:
+        {
+            bool hl = opcode == 0x22 || opcode == 0x2A || opcode == 0x32 || opcode == 0x3A ||
+                opcode == 0x34 || opcode == 0x35 || opcode == 0x36 ||
+                (opcode >= 0x40 && opcode < 0xC0 && opcode != 0x76 &&
+                    ((opcode & 7) == 6 || (opcode & 0xF8) == 0x70)) ||
+                (opcode == 0xCB && record->size == 2 && (record->opcodes[1] & 7) == 6);
+            if (!hl)
+                return result;
+            result.reg = "HL";
+            result.address = cpu->HL->GetValue();
+            break;
+        }
+    }
+
+    for (int i = 0; i < record->size; i++)
+    {
+        if (peek_address((u16)(line->address + i)) != record->opcodes[i])
+            return result;
+    }
+
+    result.valid = true;
+    result.bank = emu_get_core()->GetMemory()->GetTraceBank(result.address);
+    if (result.jump)
+    {
+        result.value = -1;
+        return result;
+    }
+
+    result.editor_address = result.address;
+    if (result.address >= 0xE000 && result.address < 0xFE00)
+        result.editor_address -= 0x2000;
+    result.editor = get_address_editor(result.editor_address, result.editor_bank);
+    result.value = peek_address(result.address);
+    if (result.width == 2)
+    {
+        int high = peek_address((u16)(result.address + 1));
+        result.value = result.value < 0 || high < 0 ? -1 : result.value | (high << 8);
+    }
+    return result;
+}
+
+static void draw_disassembler_tooltip(DisassemblerLine* line, const EffectiveAddress& effective)
 {
     ImGui::BeginTooltip();
-    TextColoredEx("%s", line->tooltip);
+    if (line->tooltip_name)
+        TextColoredEx("%s%s%s = %s$%04X", line->tooltip_color, line->tooltip_name, c_white.c_str(),
+            c_cyan.c_str(), line->tooltip_address);
 
-    if (line->tooltip_has_value)
+    if (effective.valid)
     {
-        u8 value = emu_get_core()->GetMemory()->DebugRetrieve(line->tooltip_address);
+        if (!line->tooltip_name || effective.address != line->tooltip_address)
+        {
+            bool manual = false;
+            const char* name = effective.bank < 256 ?
+                gui_debug_get_symbol_name(effective.bank, effective.address, &manual) : NULL;
+            const char* label = effective.jump ? "Destination" : (effective.reg ? effective.reg : "Address");
+            ImGui::TextColored(cyan, "%s = $%04X", label, effective.address);
+            if (name && (manual || config_debug.dis_show_auto_symbols))
+            {
+                ImGui::SameLine();
+                ImGui::TextColored(green, "%s", name);
+            }
+        }
+    }
+
+    if (effective.valid && !effective.jump && effective.value < 0)
+        ImGui::TextDisabled("Value unavailable");
+    else if (effective.valid && effective.value >= 0 && effective.width == 2)
+    {
+        u16 value = (u16)effective.value;
+        ImGui::Separator();
+        ImGui::Text("Hex: $%04X", value);
+        ImGui::Text("Dec: %u (%d)", value, (s16)value);
+        ImGui::Text("Bin: " BYTE_TO_BINARY_PATTERN_SPACED " " BYTE_TO_BINARY_PATTERN_SPACED,
+            BYTE_TO_BINARY(value >> 8), BYTE_TO_BINARY(value & 0xFF));
+    }
+    else if (effective.valid && effective.value >= 0)
+    {
+        u8 value = (u8)effective.value;
         ImGui::Separator();
         ImGui::TextColored(orange, "Hex: ");
         ImGui::SameLine(0, 0);
@@ -1195,11 +1481,11 @@ static void draw_disassembler_tooltip(DisassemblerLine* line)
     ImGui::EndTooltip();
 }
 
-static void set_disassembler_tooltip(DisassemblerLine* line, const char* color, const char* name, u16 address, bool has_value)
+static void set_disassembler_tooltip(DisassemblerLine* line, const char* color, const char* name, u16 address)
 {
-    snprintf(line->tooltip, sizeof(line->tooltip), "%s%s%s = %s$%04X", color, name, c_white.c_str(), c_cyan.c_str(), address);
+    line->tooltip_name = name;
+    line->tooltip_color = color;
     line->tooltip_address = address;
-    line->tooltip_has_value = has_value;
 }
 
 static bool replace_operand_in_string(GS_Disassembler_Record* record, std::string& instr, const char* replacement_text)
@@ -1402,8 +1688,8 @@ static void replace_symbols(DisassemblerLine* line, const char* jump_color, cons
 
     if (gui_debug_resolve_symbol(line->record, instr, color, original_color, &resolved_name, &resolved_address))
     {
-        snprintf(line->name_enhanced, 64, "%s", instr.c_str());
-        set_disassembler_tooltip(line, color, resolved_name, resolved_address, !line->record->jump);
+        snprintf(line->name_enhanced, sizeof(line->name_enhanced), "%s", instr.c_str());
+        set_disassembler_tooltip(line, color, resolved_name, resolved_address);
         return;
     }
 
@@ -1438,8 +1724,8 @@ static void replace_symbols(DisassemblerLine* line, const char* jump_color, cons
         std::string replacement = std::string(auto_color) + auto_symbol_text + original_color;
         if (replace_operand_in_string(line->record, instr, replacement.c_str()))
         {
-            snprintf(line->name_enhanced, 64, "%s", instr.c_str());
-            set_disassembler_tooltip(line, auto_color, auto_symbol_text, lookup_address, false);
+            snprintf(line->name_enhanced, sizeof(line->name_enhanced), "%s", instr.c_str());
+            set_disassembler_tooltip(line, auto_color, auto_symbol_text, lookup_address);
         }
     }
 }
@@ -1525,9 +1811,9 @@ static void replace_labels(DisassemblerLine* line, const char* color, const char
 
     if (gui_debug_resolve_label(line->record, instr, color, original_color, &resolved_name, &resolved_address))
     {
-        snprintf(line->name_enhanced, 64, "%s", instr.c_str());
-        if (line->tooltip[0] == 0)
-            set_disassembler_tooltip(line, color, resolved_name, resolved_address, !line->record->jump);
+        snprintf(line->name_enhanced, sizeof(line->name_enhanced), "%s", instr.c_str());
+        if (!line->tooltip_name)
+            set_disassembler_tooltip(line, color, resolved_name, resolved_address);
     }
 }
 
@@ -1616,6 +1902,17 @@ static void disassembler_menu(void)
         ImGui::MenuItem("Symbols", NULL, &config_debug.dis_show_symbols);
         ImGui::MenuItem("Segment", NULL, &config_debug.dis_show_segment);
         ImGui::MenuItem("Bank", NULL, &config_debug.dis_show_bank);
+
+        if (ImGui::BeginMenu("Effective Addresses"))
+        {
+            ImGui::SetNextItemWidth(ImGui::CalcTextSize("Current Instruction").x + ImGui::GetFrameHeight() * 2);
+            ImGui::Combo("##effective_addresses", &config_debug.dis_effective_addresses,
+                "Off\0Current Instruction\0All Instructions\0\0");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Uses current registers and memory for every instruction.\n"
+                    "Earlier instructions in the listing are not simulated.");
+            ImGui::EndMenu();
+        }
 
         ImGui::Separator();
 

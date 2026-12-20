@@ -93,6 +93,7 @@ static inline void process(config_Operation operation)
     CONFIG_BOOL("Debug", "DisReplaceSymbols", config_debug.dis_replace_symbols, true);
     CONFIG_BOOL("Debug", "DisReplaceLabels", config_debug.dis_replace_labels, true);
     CONFIG_INT_RANGE("Debug", "DisSyntax", config_debug.dis_syntax, GB_Disassembler_Syntax_Gearboy, GB_Disassembler_Syntax_Gearboy, GB_Disassembler_Syntax_Count - 1);
+    CONFIG_INT_RANGE("Debug", "DisEffectiveAddresses", config_debug.dis_effective_addresses, 0, 0, 2);
     CONFIG_INT("Debug", "DisLookAheadCount", config_debug.dis_look_ahead_count, 20);
 
     // Interface
