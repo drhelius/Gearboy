@@ -139,7 +139,7 @@ static inline void process(config_Operation operation)
     CONFIG_BOOL("Emulator", "AutoSaveState", config_emulator.auto_save_state, false);
     CONFIG_BOOL("Emulator", "AutoLoadState", config_emulator.auto_load_state, false);
     CONFIG_BOOL("Emulator", "StartPaused", config_emulator.start_paused, false);
-    CONFIG_BOOL("Emulator", "PauseWhenInactive", config_emulator.pause_when_inactive, true);
+    CONFIG_BOOL("Emulator", "PauseWhenInactive", config_emulator.pause_when_inactive, false);
     CONFIG_BOOL("Emulator", "SoftPatching", config_emulator.softpatching, true);
     CONFIG_BOOL("Emulator", "ForceDMG", config_emulator.force_dmg, false);
     CONFIG_BOOL("Emulator", "ForceGBA", config_emulator.force_gba, false);
