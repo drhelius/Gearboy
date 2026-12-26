@@ -44,7 +44,6 @@ jobs:
         cd mcpb-packages
         TAG="${{ steps.release_info.outputs.tag }}"
         echo "SHA256_MACOS_ARM64=$(sha256sum "${NAME_UPPER}-${TAG}-mcpb-macos-arm64.mcpb" | cut -d' ' -f1)" >> $GITHUB_ENV
-        echo "SHA256_MACOS_X64=$(sha256sum "${NAME_UPPER}-${TAG}-mcpb-macos-x64.mcpb" | cut -d' ' -f1)" >> $GITHUB_ENV
         echo "SHA256_WINDOWS_ARM64=$(sha256sum "${NAME_UPPER}-${TAG}-mcpb-windows-arm64.mcpb" | cut -d' ' -f1)" >> $GITHUB_ENV
         echo "SHA256_WINDOWS_X64=$(sha256sum "${NAME_UPPER}-${TAG}-mcpb-windows-x64.mcpb" | cut -d' ' -f1)" >> $GITHUB_ENV
         echo "SHA256_LINUX_X64=$(sha256sum "${NAME_UPPER}-${TAG}-mcpb-linux-x64.mcpb" | cut -d' ' -f1)" >> $GITHUB_ENV
@@ -57,7 +56,6 @@ jobs:
         sed -i "s/{{NAME_UPPER}}/${NAME_UPPER}/g" server.json
         sed -i "s/{{VERSION}}/${TAG}/g" server.json
         sed -i "s/{{SHA256_MACOS_ARM64}}/${SHA256_MACOS_ARM64}/g" server.json
-        sed -i "s/{{SHA256_MACOS_X64}}/${SHA256_MACOS_X64}/g" server.json
         sed -i "s/{{SHA256_WINDOWS_ARM64}}/${SHA256_WINDOWS_ARM64}/g" server.json
         sed -i "s/{{SHA256_WINDOWS_X64}}/${SHA256_WINDOWS_X64}/g" server.json
         sed -i "s/{{SHA256_LINUX_X64}}/${SHA256_LINUX_X64}/g" server.json

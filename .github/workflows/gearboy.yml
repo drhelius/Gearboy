@@ -286,15 +286,7 @@ jobs:
           platforms/libretro/${{ env.NAME_LOWER }}_libretro.info
   macos:
     name: macOS
-    strategy:
-      matrix:
-        os: [macos-15, macos-15-intel]
-        include:
-        - os: macos-15-intel
-          architecture: intel
-        - os: macos-15
-          architecture: arm
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     permissions:
       contents: read
       packages: write
@@ -377,7 +369,7 @@ jobs:
     - name: Archive binary
       uses: actions/upload-artifact@v7
       with:
-        name: ${{ env.NAME_UPPER }}-${{ env.BUILD_NUMBER }}-desktop-macos-${{ matrix.architecture == 'arm' && 'arm64' || 'intel' }}
+        name: ${{ env.NAME_UPPER }}-${{ env.BUILD_NUMBER }}-desktop-macos-arm64
         path: artifact/*
   windows:
     name: Windows
@@ -509,8 +501,7 @@ jobs:
     strategy:
       matrix:
         variant:
-          - { platform: darwin, arch: arm64, os: macos-15, architecture: arm }
-          - { platform: darwin, arch: x64, os: macos-15-intel, architecture: intel }
+          - { platform: darwin, arch: arm64, os: macos-15, architecture: arm64 }
           - { platform: win32, arch: arm64, os: windows-latest, architecture: arm64 }
           - { platform: win32, arch: x64, os: windows-latest, architecture: x64 }
           - { platform: linux, arch: x64, os: ubuntu-24.04, artifact_name: ubuntu24.04-x64 }
@@ -526,7 +517,7 @@ jobs:
     - name: Download artifact
       uses: actions/download-artifact@v8
       with:
-        name: ${{ env.NAME_UPPER }}-${{ env.BUILD_NUMBER }}-desktop-${{ matrix.variant.platform == 'darwin' && format('macos-{0}', matrix.variant.architecture == 'arm' && 'arm64' || 'intel') || matrix.variant.platform == 'linux' && matrix.variant.artifact_name || format('windows-{0}', matrix.variant.architecture) }}
+        name: ${{ env.NAME_UPPER }}-${{ env.BUILD_NUMBER }}-desktop-${{ matrix.variant.platform == 'darwin' && format('macos-{0}', matrix.variant.architecture) || matrix.variant.platform == 'linux' && matrix.variant.artifact_name || format('windows-{0}', matrix.variant.architecture) }}
         path: download
     - name: Prepare MCPB structure
       run: |

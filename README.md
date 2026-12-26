@@ -37,17 +37,13 @@ Don't hesitate to report bugs or ask for new features by [opening an issue](http
       <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-desktop-windows-arm64.zip">Gearboy-3.8.24-desktop-windows-arm64.zip</a></td>
     </tr>
     <tr>
-      <td rowspan="3"><strong>macOS</strong></td>
+      <td rowspan="2"><strong>macOS</strong></td>
       <td>Homebrew</td>
       <td><code>brew install --cask drhelius/geardome/gearboy</code></td>
     </tr>
     <tr>
       <td>Desktop Apple Silicon</td>
       <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-desktop-macos-arm64.zip">Gearboy-3.8.24-desktop-macos-arm64.zip</a></td>
-    </tr>
-    <tr>
-      <td>Desktop Intel</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-desktop-macos-intel.zip">Gearboy-3.8.24-desktop-macos-intel.zip</a></td>
     </tr>
     <tr>
       <td rowspan="6"><strong>Linux</strong></td>

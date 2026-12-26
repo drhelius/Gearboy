@@ -42,15 +42,10 @@ install_macos() {
     echo "Homebrew not found, downloading from GitHub..."
     local arch
     arch=$(uname -m)
-    local suffix
-    case "$arch" in
-        arm64) suffix="arm64" ;;
-        x86_64) suffix="intel" ;;
-        *)
-            echo "Unsupported architecture: $arch. Download manually from: https://github.com/$REPO/releases/latest"
-            exit 1
-            ;;
-    esac
+    if [[ "$arch" != "arm64" ]]; then
+        echo "Unsupported architecture: $arch. The macOS builds require Apple Silicon."
+        exit 1
+    fi
 
     echo "Fetching latest release info..."
     local tag
@@ -61,7 +56,7 @@ install_macos() {
         exit 1
     fi
 
-    local asset="${EMULATOR_NAME}-${tag}-desktop-macos-${suffix}.zip"
+    local asset="${EMULATOR_NAME}-${tag}-desktop-macos-arm64.zip"
     local url="https://github.com/$REPO/releases/download/${tag}/${asset}"
 
     echo "Downloading $asset..."

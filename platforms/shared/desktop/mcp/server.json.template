@@ -19,14 +19,6 @@
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/drhelius/{{NAME_LOWER}}/releases/download/{{VERSION}}/{{NAME_UPPER}}-{{VERSION}}-mcpb-macos-x64.mcpb",
-      "fileSha256": "{{SHA256_MACOS_X64}}",
-      "transport": {
-        "type": "stdio"
-      }
-    },
-    {
-      "registryType": "mcpb",
       "identifier": "https://github.com/drhelius/{{NAME_LOWER}}/releases/download/{{VERSION}}/{{NAME_UPPER}}-{{VERSION}}-mcpb-windows-arm64.mcpb",
       "fileSha256": "{{SHA256_WINDOWS_ARM64}}",
       "transport": {

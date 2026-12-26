@@ -27,11 +27,7 @@ These MCP Bundles (`.mcpb`) package Gearboy with its MCP server configuration fo
       <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-mcpb-windows-arm64.mcpb">Gearboy-3.8.24-mcpb-windows-arm64.mcpb</a></td>
     </tr>
     <tr>
-      <td rowspan="2"><strong>macOS</strong></td>
-      <td>x64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-mcpb-macos-x64.mcpb">Gearboy-3.8.24-mcpb-macos-x64.mcpb</a></td>
-    </tr>
-    <tr>
+      <td><strong>macOS</strong></td>
       <td>ARM64</td>
       <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-mcpb-macos-arm64.mcpb">Gearboy-3.8.24-mcpb-macos-arm64.mcpb</a></td>
     </tr>
