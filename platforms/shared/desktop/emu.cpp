@@ -302,6 +302,10 @@ void emu_update(void)
         return;
 
     emu_mcp_pump_commands();
+
+    if (loading_state.load() != Loading_State_None)
+        return;
+
     emu_link_cable_pump();
 
     if (emu_is_empty())
