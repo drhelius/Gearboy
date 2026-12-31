@@ -1029,6 +1029,23 @@ json McpServer::BuildToolList()
     });
 
     tools.push_back({
+        {"name", "pause_emulation"},
+        {"title", "Pause Emulation"},
+        {"description", "Pause or resume the game without the debugger, for example while showing an overlay. Omit paused to query. For debugging use debug_pause and debug_continue."},
+        {"annotations", {{"readOnlyHint", false}, {"destructiveHint", true}, {"idempotentHint", true}, {"openWorldHint", false}}},
+        {"inputSchema", {
+            {"type", "object"},
+            {"properties", {
+                {"paused", {
+                    {"type", "boolean"},
+                    {"description", "true pauses, false resumes. A stopped debugger stays stopped."}
+                }}
+            }},
+            {"additionalProperties", false}
+        }}
+    });
+
+    tools.push_back({
         {"name", "set_fast_forward_speed"},
         {"title", "Set Fast Forward Speed"},
         {"description", "Set fast-forward speed index: 0=1.5x, 1=2x, 2=2.5x, 3=3x, 4=unlimited."},
@@ -2140,6 +2157,10 @@ json McpServer::ExecuteCommand(const std::string& toolName, const json& argument
     {
         m_debugAdapter.Resume();
         return {{"success", true}};
+    }
+    else if (normalizedTool == "pause_emulation")
+    {
+        return m_debugAdapter.PauseEmulation(arguments.value("paused", json()));
     }
     else if (normalizedTool == "debug_step_into")
     {

@@ -241,7 +241,7 @@ static const char* const kMcpExecutionTools[] =
 {
     "debug_pause", "debug_continue", "debug_step_into", "debug_step_over", "debug_step_out",
     "debug_step_frame", "debug_run_to_cursor", "debug_reset", "debug_get_status",
-    "set_fast_forward_speed", "toggle_fast_forward"
+    "pause_emulation", "set_fast_forward_speed", "toggle_fast_forward"
 };
 
 static const char* const kMcpBreakpointTools[] =
