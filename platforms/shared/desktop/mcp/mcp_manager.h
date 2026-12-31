@@ -725,6 +725,8 @@ private:
         }
         else if (m_inputMacro.restore_pause && emu_is_paused())
             emu_resume();
+        else if (emu_is_paused())
+            finish_input_macro_error("Controller macro interrupted by a pause");
     }
 
     void finish_input_macro_success()
