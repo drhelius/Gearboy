@@ -221,6 +221,9 @@ public:
                 emu_frame_counter < m_frameStep.start_frame ||
                 emu_is_debug_idle() || emu_is_paused())
             {
+                if (emu_is_paused() && emu_frame_counter < m_frameStep.target_frame)
+                    cancel_step_frames();
+
                 finish_frame_step();
             }
             else
@@ -433,6 +436,15 @@ private:
         m_frameStep.requested_frames = 0;
         m_frameStep.start_frame = 0;
         m_frameStep.target_frame = 0;
+    }
+
+    void cancel_step_frames()
+    {
+        if (emu_debug_command != Debug_Command_StepFrame)
+            return;
+
+        emu_debug_step_frames_pending = 0;
+        emu_debug_command = Debug_Command_None;
     }
 
     void finish_frame_step()
@@ -726,7 +738,10 @@ private:
         else if (m_inputMacro.restore_pause && emu_is_paused())
             emu_resume();
         else if (emu_is_paused())
+        {
+            cancel_step_frames();
             finish_input_macro_error("Controller macro interrupted by a pause");
+        }
     }
 
     void finish_input_macro_success()
