@@ -124,7 +124,7 @@ public:
     json StopVideoRecording();
     json GetSGBStatus();
     json ListSprites();
-    json GetSpriteImage(int sprite_index);
+    json GetSpriteImage(int sprite_index, bool checkerboard);
 
     // Media and state management
     json GetMediaInfo();

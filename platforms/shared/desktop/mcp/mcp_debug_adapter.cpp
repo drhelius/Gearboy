@@ -2063,7 +2063,7 @@ json DebugAdapter::ListSprites()
     return result;
 }
 
-json DebugAdapter::GetSpriteImage(int sprite_index)
+json DebugAdapter::GetSpriteImage(int sprite_index, bool checkerboard)
 {
     json result;
 
@@ -2080,7 +2080,7 @@ json DebugAdapter::GetSpriteImage(int sprite_index)
     }
 
     unsigned char* png_buffer = NULL;
-    int png_size = emu_get_sprite_png(sprite_index, &png_buffer);
+    int png_size = emu_get_sprite_png(sprite_index, checkerboard, &png_buffer);
 
     if (png_size == 0 || !png_buffer)
     {

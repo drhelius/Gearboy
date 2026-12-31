@@ -29,6 +29,10 @@
     #define EXTERN extern
 #endif
 
+#define EMU_DEBUG_CHECKER_SIZE 2
+#define EMU_DEBUG_CHECKER_LIGHT 0x90
+#define EMU_DEBUG_CHECKER_DARK 0x60
+
 enum Debug_Command
 {
     Debug_Command_Continue,
@@ -47,7 +51,7 @@ enum Directory_Location
 EXTERN GB_Color* emu_frame_buffer;
 EXTERN GB_Color* emu_debug_background_buffer;
 EXTERN GB_Color* emu_debug_tile_buffers[2];
-EXTERN GB_Color* emu_debug_oam_buffers[40];
+EXTERN u8* emu_debug_oam_buffers[40];
 EXTERN Debug_Command emu_debug_command;
 EXTERN bool emu_debug_pc_changed;
 EXTERN int emu_debug_step_frames_pending;
@@ -129,8 +133,8 @@ EXTERN void emu_enable_bootrom_dmg(bool enable);
 EXTERN void emu_enable_bootrom_gbc(bool enable);
 EXTERN bool emu_save_screenshot(const char* file_path);
 EXTERN int emu_get_screenshot_png(unsigned char** out_buffer);
-EXTERN int emu_get_sprite_png(int sprite_index, unsigned char** out_buffer);
-EXTERN bool emu_save_sprite(const char* file_path, int index);
+EXTERN int emu_get_sprite_png(int sprite_index, bool checkerboard, unsigned char** out_buffer);
+EXTERN bool emu_save_sprite(const char* file_path, int index, bool checkerboard);
 EXTERN void emu_set_accelerometer(float x, float y, bool absolute);
 EXTERN bool emu_save_background(const char* file_path);
 EXTERN bool emu_save_tiles(const char* file_path);

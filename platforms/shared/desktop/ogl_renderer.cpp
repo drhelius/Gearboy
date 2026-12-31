@@ -171,6 +171,7 @@ void ogl_renderer_destroy(void)
     glDeleteTextures(1, &ogl_renderer_emu_debug_vram_background);
     glDeleteTextures(40, ogl_renderer_emu_debug_vram_sprites);
     glDeleteTextures(2, ogl_renderer_emu_debug_vram_tiles);
+    glDeleteTextures(1, &ogl_renderer_emu_debug_checkerboard);
     glDeleteTextures(1, &ogl_renderer_emu_savestates);
 
     if (quad_shader_program)
@@ -426,11 +427,19 @@ static void init_ogl_debug(void)
 
     for (int s = 0; s < 40; s++)
     {
-        create_texture_2d(&ogl_renderer_emu_debug_vram_sprites[s], 8, 16, GL_RGB8, GL_RGB, GL_UNSIGNED_BYTE, (GLvoid*)emu_debug_oam_buffers[s], false);
+        create_texture_2d(&ogl_renderer_emu_debug_vram_sprites[s], 8, 16, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, (GLvoid*)emu_debug_oam_buffers[s], false);
     }
 
     for (int b = 0; b < 2; b++)
         create_texture_2d(&ogl_renderer_emu_debug_vram_tiles[b], 128, 256, GL_RGB8, GL_RGB, GL_UNSIGNED_BYTE, NULL, false);
+
+    const u8 l = EMU_DEBUG_CHECKER_LIGHT;
+    const u8 d = EMU_DEBUG_CHECKER_DARK;
+    const u8 checkerboard[2 * 2 * 4] = { l, l, l, 255, d, d, d, 255, d, d, d, 255, l, l, l, 255 };
+
+    create_texture_2d(&ogl_renderer_emu_debug_checkerboard, 2, 2, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, (GLvoid*)checkerboard, false);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 }
 
 static void init_ogl_savestates(void)
@@ -673,7 +682,7 @@ static void update_debug_textures(void)
         {
             glBindTexture(GL_TEXTURE_2D, ogl_renderer_emu_debug_vram_sprites[s]);
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 8, 16,
-                    GL_RGB, GL_UNSIGNED_BYTE, (GLvoid*) emu_debug_oam_buffers[s]);
+                    GL_RGBA, GL_UNSIGNED_BYTE, (GLvoid*) emu_debug_oam_buffers[s]);
         }
     }
 

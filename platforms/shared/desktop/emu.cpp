@@ -62,7 +62,6 @@ static float tilt_x = 0.0f;
 static float tilt_y = 0.0f;
 static u16* debug_background_buffer_565;
 static u16* debug_tile_buffers_565[2];
-static u16* debug_oam_buffers_565[40];
 static Uint64 rewind_last_counter = 0;
 static double rewind_pop_accumulator = 0.0;
 static bool video_recording_output = false;
@@ -102,6 +101,7 @@ static void debug_step_instruction(void);
 static void update_debug_background_buffer(void);
 static void update_debug_tile_buffers(void);
 static void update_debug_oam_buffers(void);
+static void draw_sprite_checkerboard(const u8* source, u8* destination, int width, int height);
 static void get_video_recording_size(const GB_RuntimeInfo& runtime, int* width, int* height);
 static void reset_rewind_timing(void);
 static int get_rewind_pop_budget(void);
@@ -204,7 +204,6 @@ void emu_destroy(void)
 
     for (int s = 0; s < 40; s++)
     {
-        SafeDeleteArray(debug_oam_buffers_565[s]);
         SafeDeleteArray(emu_debug_oam_buffers[s]);
     }
 }
@@ -1040,7 +1039,7 @@ bool emu_save_screenshot(const char* file_path)
         rt_info.screen_width * 3) != 0;
 }
 
-bool emu_save_sprite(const char* file_path, int index)
+bool emu_save_sprite(const char* file_path, int index, bool checkerboard)
 {
     if (!gearboy->GetCartridge()->IsLoadedROM())
         return false;
@@ -1052,9 +1051,16 @@ bool emu_save_sprite(const char* file_path, int index)
     bool sprites_16 = IsSetBit(lcdc, 2);
     int height = sprites_16 ? 16 : 8;
 
-    generate_24bit_buffer(emu_debug_oam_buffers[index], debug_oam_buffers_565[index], 8 * 16);
+    u8* buffer = emu_debug_oam_buffers[index];
+    u8 checker_buffer[8 * 16 * 4];
 
-    if (!stbi_write_png(file_path, 8, height, 3, emu_debug_oam_buffers[index], 8 * 3))
+    if (checkerboard)
+    {
+        draw_sprite_checkerboard(buffer, checker_buffer, 8, height);
+        buffer = checker_buffer;
+    }
+
+    if (!stbi_write_png(file_path, 8, height, 4, buffer, 8 * 4))
         return false;
 
     Log("Sprite saved to %s", file_path);
@@ -1392,7 +1398,7 @@ int emu_get_screenshot_png(unsigned char** out_buffer)
     return len;
 }
 
-int emu_get_sprite_png(int sprite_index, unsigned char** out_buffer)
+int emu_get_sprite_png(int sprite_index, bool checkerboard, unsigned char** out_buffer)
 {
     if (!gearboy->GetCartridge()->IsLoadedROM())
         return 0;
@@ -1407,15 +1413,21 @@ int emu_get_sprite_png(int sprite_index, unsigned char** out_buffer)
     bool sprites_16 = IsSetBit(lcdc, 2);
     int height = sprites_16 ? 16 : 8;
 
-    GB_Color* buffer = emu_debug_oam_buffers[sprite_index];
+    u8* buffer = emu_debug_oam_buffers[sprite_index];
 
     if (!buffer)
         return 0;
 
-    generate_24bit_buffer(buffer, debug_oam_buffers_565[sprite_index], 8 * 16);
+    u8 checker_buffer[8 * 16 * 4];
+
+    if (checkerboard)
+    {
+        draw_sprite_checkerboard(buffer, checker_buffer, 8, height);
+        buffer = checker_buffer;
+    }
 
     int len = 0;
-    *out_buffer = stbi_write_png_to_mem((const unsigned char*)buffer, 8 * 3, 8, height, 3, &len);
+    *out_buffer = stbi_write_png_to_mem(buffer, 8 * 4, 8, height, 4, &len);
 
     return len;
 }
@@ -1783,10 +1795,8 @@ static void init_debug(void)
 
     for (int s = 0; s < 40; s++)
     {
-        debug_oam_buffers_565[s] = new u16[8 * 16];
-        emu_debug_oam_buffers[s] = new GB_Color[8 * 16];
-        memset(debug_oam_buffers_565[s], 0, 8 * 16 * sizeof(u16));
-        memset(emu_debug_oam_buffers[s], 0, 8 * 16 * sizeof(GB_Color));
+        emu_debug_oam_buffers[s] = new u8[8 * 16 * 4];
+        memset(emu_debug_oam_buffers[s], 0, 8 * 16 * 4);
     }
 
     memset(frame_buffer_565, 0, SGB_SCREEN_WIDTH * SGB_SCREEN_HEIGHT * sizeof(u16));
@@ -1811,11 +1821,7 @@ static void update_debug(void)
     }
 
     if (config_debug.show_video_sprites)
-    {
         update_debug_oam_buffers();
-        for (int s = 0; s < 40; s++)
-            generate_24bit_buffer(emu_debug_oam_buffers[s], debug_oam_buffers_565[s], 8 * 16);
-    }
 }
 
 static void update_debug_background_buffer(void)
@@ -2015,17 +2021,54 @@ static void update_debug_oam_buffers(void)
                 int tile_bit = 0x1 << (7 - pixel_x);
                 int pixel_data = (byte1 & tile_bit) ? 1 : 0;
                 pixel_data |= (byte2 & tile_bit) ? 2 : 0;
+                u8* pixel = &emu_debug_oam_buffers[s][(row_base + px) << 2];
+
+                if (pixel_data == 0)
+                {
+                    memset(pixel, 0, 4);
+                    continue;
+                }
+
+                u16 color_565 = 0;
                 if (is_cgb)
                 {
-                    debug_oam_buffers_565[s][row_base + px] = (*sprite_palettes)[cgb_pal][pixel_data][1];
+                    color_565 = (*sprite_palettes)[cgb_pal][pixel_data][1];
                 }
                 else
                 {
                     int color = (final_palette >> (pixel_data << 1)) & 0x03;
-                    debug_oam_buffers_565[s][row_base + px] = dmg_palette[color];
+                    color_565 = dmg_palette[color];
                 }
+
+                GB_Color color_888;
+                generate_24bit_buffer(&color_888, &color_565, 1);
+                pixel[0] = color_888.red;
+                pixel[1] = color_888.green;
+                pixel[2] = color_888.blue;
+                pixel[3] = 255;
             }
         }
         address += 4;
+    }
+}
+
+static void draw_sprite_checkerboard(const u8* source, u8* destination, int width, int height)
+{
+    for (int y = 0; y < height; y++)
+    {
+        for (int x = 0; x < width; x++)
+        {
+            int index = ((y * width) + x) << 2;
+
+            if (source[index + 3] != 0)
+            {
+                memcpy(destination + index, source + index, 4);
+                continue;
+            }
+
+            bool dark = (((x / EMU_DEBUG_CHECKER_SIZE) + (y / EMU_DEBUG_CHECKER_SIZE)) & 1) != 0;
+            memset(destination + index, dark ? EMU_DEBUG_CHECKER_DARK : EMU_DEBUG_CHECKER_LIGHT, 3);
+            destination[index + 3] = 255;
+        }
     }
 }
