@@ -20,25 +20,25 @@ These MCP Bundles (`.mcpb`) package Gearboy with its MCP server configuration fo
     <tr>
       <td rowspan="2"><strong>Windows</strong></td>
       <td>x64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-mcpb-windows-x64.mcpb">Gearboy-3.8.24-mcpb-windows-x64.mcpb</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-mcpb-windows-x64.mcpb">Gearboy-3.8.25-mcpb-windows-x64.mcpb</a></td>
     </tr>
     <tr>
       <td>ARM64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-mcpb-windows-arm64.mcpb">Gearboy-3.8.24-mcpb-windows-arm64.mcpb</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-mcpb-windows-arm64.mcpb">Gearboy-3.8.25-mcpb-windows-arm64.mcpb</a></td>
     </tr>
     <tr>
       <td><strong>macOS</strong></td>
       <td>ARM64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-mcpb-macos-arm64.mcpb">Gearboy-3.8.24-mcpb-macos-arm64.mcpb</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-mcpb-macos-arm64.mcpb">Gearboy-3.8.25-mcpb-macos-arm64.mcpb</a></td>
     </tr>
     <tr>
       <td rowspan="2"><strong>Linux</strong></td>
       <td>x64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-mcpb-linux-x64.mcpb">Gearboy-3.8.24-mcpb-linux-x64.mcpb</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-mcpb-linux-x64.mcpb">Gearboy-3.8.25-mcpb-linux-x64.mcpb</a></td>
     </tr>
     <tr>
       <td>ARM64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-mcpb-linux-arm64.mcpb">Gearboy-3.8.24-mcpb-linux-arm64.mcpb</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-mcpb-linux-arm64.mcpb">Gearboy-3.8.25-mcpb-linux-arm64.mcpb</a></td>
     </tr>
   </tbody>
 </table>

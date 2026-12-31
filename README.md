@@ -30,11 +30,11 @@ Don't hesitate to report bugs or ask for new features by [opening an issue](http
     <tr>
       <td rowspan="2"><strong>Windows</strong></td>
       <td>Desktop x64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-desktop-windows-x64.zip">Gearboy-3.8.24-desktop-windows-x64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-desktop-windows-x64.zip">Gearboy-3.8.25-desktop-windows-x64.zip</a></td>
     </tr>
     <tr>
       <td>Desktop ARM64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-desktop-windows-arm64.zip">Gearboy-3.8.24-desktop-windows-arm64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-desktop-windows-arm64.zip">Gearboy-3.8.25-desktop-windows-arm64.zip</a></td>
     </tr>
     <tr>
       <td rowspan="2"><strong>macOS</strong></td>
@@ -43,7 +43,7 @@ Don't hesitate to report bugs or ask for new features by [opening an issue](http
     </tr>
     <tr>
       <td>Desktop Apple Silicon</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-desktop-macos-arm64.zip">Gearboy-3.8.24-desktop-macos-arm64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-desktop-macos-arm64.zip">Gearboy-3.8.25-desktop-macos-arm64.zip</a></td>
     </tr>
     <tr>
       <td rowspan="6"><strong>Linux</strong></td>
@@ -56,19 +56,19 @@ Don't hesitate to report bugs or ask for new features by [opening an issue](http
     </tr>
     <tr>
       <td>Desktop Ubuntu 26.04 x64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-desktop-ubuntu26.04-x64.zip">Gearboy-3.8.24-desktop-ubuntu26.04-x64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-desktop-ubuntu26.04-x64.zip">Gearboy-3.8.25-desktop-ubuntu26.04-x64.zip</a></td>
     </tr>
     <tr>
       <td>Desktop Ubuntu 26.04 ARM64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-desktop-ubuntu26.04-arm64.zip">Gearboy-3.8.24-desktop-ubuntu26.04-arm64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-desktop-ubuntu26.04-arm64.zip">Gearboy-3.8.25-desktop-ubuntu26.04-arm64.zip</a></td>
     </tr>
     <tr>
       <td>Desktop Ubuntu 24.04 x64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-desktop-ubuntu24.04-x64.zip">Gearboy-3.8.24-desktop-ubuntu24.04-x64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-desktop-ubuntu24.04-x64.zip">Gearboy-3.8.25-desktop-ubuntu24.04-x64.zip</a></td>
     </tr>
     <tr>
       <td>Desktop Ubuntu 24.04 ARM64</td>
-      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.24/Gearboy-3.8.24-desktop-ubuntu24.04-arm64.zip">Gearboy-3.8.24-desktop-ubuntu24.04-arm64.zip</a></td>
+      <td><a href="https://github.com/drhelius/Gearboy/releases/download/3.8.25/Gearboy-3.8.25-desktop-ubuntu24.04-arm64.zip">Gearboy-3.8.25-desktop-ubuntu24.04-arm64.zip</a></td>
     </tr>
     <tr>
       <td><strong>MCPB</strong></td>
