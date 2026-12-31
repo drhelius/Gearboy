@@ -220,7 +220,7 @@ public:
 
             if (emu_frame_counter >= m_frameStep.target_frame ||
                 emu_frame_counter < m_frameStep.start_frame ||
-                emu_is_debug_idle() || emu_is_paused())
+                !config_debug.debug || emu_is_debug_idle() || emu_is_paused())
             {
                 if (emu_is_paused() && emu_frame_counter < m_frameStep.target_frame)
                     cancel_step_frames();
