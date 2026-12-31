@@ -151,6 +151,7 @@ public:
     bool AddBreakpoint(int type, char* text, bool read, bool write, bool execute);
     bool AddBreakpoint(u16 address);
     void AddRunToBreakpoint(u16 address);
+    void ClearRunToBreakpoint();
     void RemoveBreakpoint(int type, u16 address);
     bool IsBreakpoint(int type, u16 address);
     std::vector<GB_Breakpoint>* GetBreakpoints();
