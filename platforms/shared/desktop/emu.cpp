@@ -1989,7 +1989,7 @@ static void update_debug_oam_buffers(void)
         u8 final_palette = is_cgb ? 0 : memory->Retrieve(0xFF48 + palette);
         int max_y = sprites_16 ? 15 : 7;
 
-        for (int pixel_y = 0; pixel_y < 16; pixel_y++)
+        for (int pixel_y = 0; pixel_y <= max_y; pixel_y++)
         {
             int flipped_y = yflip ? max_y - pixel_y : pixel_y;
             int offset = 0;
