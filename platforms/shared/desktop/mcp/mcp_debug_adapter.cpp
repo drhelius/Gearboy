@@ -403,19 +403,19 @@ std::vector<u8> DebugAdapter::ReadMemoryArea(int area, u32 offset, size_t size)
     return result;
 }
 
-bool DebugAdapter::WriteMemoryArea(int area, u32 offset, const std::vector<u8>& data)
+size_t DebugAdapter::WriteMemoryArea(int area, u32 offset, const std::vector<u8>& data)
 {
     MemoryAreaInfo info = GetMemoryAreaInfo(area);
 
-    if (info.data == NULL || offset >= info.size || info.read_only)
-        return false;
+    if (info.data == NULL || info.read_only || offset >= info.size || data.size() > info.size - offset)
+        return 0;
 
-    for (size_t i = 0; i < data.size() && (offset + i) < info.size; i++)
+    for (size_t i = 0; i < data.size(); i++)
     {
         info.data[offset + i] = data[i];
     }
 
-    return true;
+    return data.size();
 }
 
 std::vector<DisasmLine> DebugAdapter::GetDisassembly(u16 start_address, u16 end_address, int bank, bool resolve_symbols)

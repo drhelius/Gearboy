@@ -2137,6 +2137,35 @@ static int GetBreakpointTypeFromString(const std::string& memory_area)
     return Processor::GB_BREAKPOINT_TYPE_ROMRAM; // default
 }
 
+static bool parse_hex_bytes(const std::string& text, std::vector<u8>& data)
+{
+    std::istringstream iss(text);
+    std::string token;
+
+    while (iss >> token)
+    {
+        if (token[0] == '$')
+            token.erase(0, 1);
+        else if (token.compare(0, 2, "0x") == 0 || token.compare(0, 2, "0X") == 0)
+            token.erase(0, 2);
+
+        size_t length = token.length();
+
+        if (length == 0 || (length > 1 && (length & 1) != 0))
+            return false;
+
+        for (size_t i = 0; i < length; i += 2)
+        {
+            u8 byte;
+            if (!parse_hex_string(token.c_str() + i, MIN(length - i, (size_t)2), &byte))
+                return false;
+            data.push_back(byte);
+        }
+    }
+
+    return !data.empty();
+}
+
 json McpServer::ExecuteCommand(const std::string& toolName, const json& arguments)
 {
     // Normalize tool name: VS Code converts underscores to dots
@@ -2389,19 +2418,13 @@ json McpServer::ExecuteCommand(const std::string& toolName, const json& argument
         std::string bytesStr = arguments["bytes"].get<std::string>();
         std::vector<u8> data;
 
-        std::istringstream iss(bytesStr);
-        std::string byteStr;
-        while (iss >> byteStr)
-        {
-            u8 byte;
-            if (!parse_hex_with_prefix(byteStr, &byte))
-                return {{"error", "Invalid byte format"}};
-            data.push_back(byte);
-        }
+        if (!parse_hex_bytes(bytesStr, data))
+            return {{"error", "Invalid byte format"}};
 
-        if (!m_debugAdapter.WriteMemoryArea(area, offset, data))
-            return {{"error", "Memory area is invalid or read-only"}};
-        return {{"success", true}, {"area", area}, {"offset", offsetStr}, {"bytes_written", data.size()}};
+        size_t written = m_debugAdapter.WriteMemoryArea(area, offset, data);
+        if (written != data.size())
+            return {{"error", "Memory area is unavailable, out of range, or read-only"}, {"bytes_written", written}};
+        return {{"success", true}, {"area", area}, {"offset", offsetStr}, {"bytes_written", written}};
     }
     // Registers
     else if (normalizedTool == "write_cpu_register")
