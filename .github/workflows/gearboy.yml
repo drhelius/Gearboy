@@ -391,7 +391,7 @@ jobs:
         echo "BUILD_NUMBER=$(git describe --abbrev=7 --dirty --always --tags)" >> $GITHUB_ENV
     - name: Run FreeBSD and gmake
       id: test
-      uses: vmactions/freebsd-vm@c46abacb49f09938ca4e1702d15d836285d694cc # v1
+      uses: vmactions/freebsd-vm@6039daf7922cbb2e6f15e364505b13e777a06c45 # v1
       with:
         usesh: true
         prepare: pkg install -y git gmake pkgconf sdl3 lang/gcc
