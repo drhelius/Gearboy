@@ -137,6 +137,7 @@ static inline void process(config_Operation operation)
     CONFIG_INT("Emulator", "FFWD", config_emulator.ffwd_speed, 1);
     CONFIG_INT_RANGE("Emulator", "RunAhead", config_emulator.runahead, 0, 0, 3);
     CONFIG_INT_RANGE("Emulator", "SaveSlot", config_emulator.save_slot, 0, 0, 4);
+    CONFIG_BOOL("Emulator", "RotateSaveSlot", config_emulator.rotate_save_slot, false);
     CONFIG_BOOL("Emulator", "AutoSaveState", config_emulator.auto_save_state, false);
     CONFIG_BOOL("Emulator", "AutoLoadState", config_emulator.auto_load_state, false);
     CONFIG_BOOL("Emulator", "StartPaused", config_emulator.start_paused, false);

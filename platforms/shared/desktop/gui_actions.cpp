@@ -340,11 +340,17 @@ void gui_action_save_state(const char* path)
         return;
     }
 
-    int slot = config_emulator.save_slot + 1;
+    int save_slot = config_emulator.save_slot;
+
+    if (config_emulator.rotate_save_slot)
+        save_slot = (save_slot + 1) % 5;
+
+    int slot = save_slot + 1;
     char message[64];
 
     if (emu_save_state_slot(slot))
     {
+        config_emulator.save_slot = save_slot;
         snprintf(message, sizeof(message), "State saved to slot %d", slot);
         gui_notify(gui_NotificationSuccess, ICON_MD_SAVE, message);
     }

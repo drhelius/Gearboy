@@ -320,6 +320,16 @@ static void menu_gearboy(void)
                 ImGui::EndMenu();
             }
 
+            ImGui::MenuItem("Rotate Slots on Save", "", &config_emulator.rotate_save_slot);
+
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::BeginTooltip();
+                ImGui::Text("Save to the next slot and select it for loading.");
+                ImGui::Text("After slot 5, saving continues at slot 1.");
+                ImGui::EndTooltip();
+            }
+
             if (ImGui::MenuItem("Save", config_hotkeys[config_HotkeyIndex_SaveState].str, false, media_actions_enabled))
             {
                 gui_action_save_state(NULL);

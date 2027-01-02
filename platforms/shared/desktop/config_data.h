@@ -67,6 +67,7 @@ struct config_Emulator
     int theme;
     bool paused;
     int save_slot;
+    bool rotate_save_slot;
     bool auto_save_state;
     bool auto_load_state;
     bool start_paused;
